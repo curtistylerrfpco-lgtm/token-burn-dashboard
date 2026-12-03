@@ -1,11 +1,11 @@
 {
-  "refreshed_at": "2026-12-02T09:09:49-05:00",
+  "refreshed_at": "2026-12-02T22:58:48-05:00",
   "timezone": "America/New_York",
   "sources": {
     "codex": {
       "fidelity": "exact",
       "status": "loaded",
-      "records": 104,
+      "records": 105,
       "database": "state_5.sqlite",
       "date_allocation": "thread last-updated day"
     },
@@ -38,7 +38,7 @@
   "first_date": "2025-01-26",
   "last_date": "2026-12-02",
   "totals": {
-    "codex_tokens": 133870679,
+    "codex_tokens": 134423373,
     "gemini_openclaw_tokens": 370725,
     "gemini_export_est": 410854,
     "chatgpt_est": 620325
