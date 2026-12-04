@@ -1581,11 +1581,21 @@
   },
   {
     "date": "2026-12-02",
-    "codex_tokens": 572545,
+    "codex_tokens": 966246,
     "gemini_openclaw_tokens": 0,
     "gemini_export_est": 0,
     "chatgpt_est": 0,
-    "total": 572545,
+    "total": 966246,
+    "driver": "shipping",
+    "evidence": "Codex exact; scrubbed shipping day"
+  },
+  {
+    "date": "2026-12-03",
+    "codex_tokens": 19893,
+    "gemini_openclaw_tokens": 0,
+    "gemini_export_est": 0,
+    "chatgpt_est": 0,
+    "total": 19893,
     "driver": "shipping",
     "evidence": "Codex exact; scrubbed shipping day"
   }
