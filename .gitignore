@@ -21,6 +21,10 @@ Thumbs.db
 .vscode/
 .idea/
 .agents/
+supabase/.temp/
+*.sqlite
+*.sqlite-*
+*.db
 
 # TypeScript incremental state
 *.tsbuildinfo

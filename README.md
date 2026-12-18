@@ -4,6 +4,7 @@ A local-first dashboard for understanding AI token usage by day, source, and typ
 
 ## What it shows
 
+- Live Plus allowance, spending controls and the private genealogy workspace on the local dashboard
 - Daily token-burn heatmap
 - Weekly usage trend
 - Totals, peak day, seven-day average, and active days
@@ -27,7 +28,7 @@ All dates are normalized to `America/New_York`.
 
 ## Requirements
 
-- Node.js 22 or newer
+- Node.js 22.18 or newer (includes SQLite and TypeScript support)
 - pnpm 10
 - Python 3.9 or newer for data refreshes
 
@@ -40,14 +41,100 @@ pnpm install
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open [the local dashboard](http://127.0.0.1:3000). The live panel requires the desktop Codex app or a Codex CLI signed into Plus.
 
 Create a production build with:
 
 ```powershell
 pnpm build
-pnpm start
+pnpm live
 ```
+
+Both local launchers bind to 127.0.0.1. Use the same Windows user and Codex account for the dashboard and controller. The normal `pnpm start` and Vercel builds show the authenticated, read-only monitor. Local family records and controller actions are available only through the local launchers.
+
+## Remote monitoring
+
+Use the existing email and password for the authorized Supabase Auth account on the Codex project. The browser submits credentials directly to Supabase over HTTPS. The dashboard holds the access token in tab memory and sends it to the same-origin monitor endpoint. Reloading the page or reaching token expiry requires signing in again. Sign out to end the current session.
+
+The monitor endpoint checks the user with Supabase and queries the snapshot with that user's token. Row-level security only returns the configured owner's record. Each successful device sync replaces a single snapshot. The payload includes allowance percentages and reset times, budget state and aggregate research counts. It excludes names, notes, questions, source citations, prompts, raw account responses and control commands. After five minutes without an update or a window reset, the page labels readings as stale. Browser refresh checks Supabase and cannot wake the computer.
+
+Historical daily totals and classifications are still tracked in the GitHub repository, separately from the private monitor. Keep personal identifying information out of the historical exports. The publishable client key in `lib/monitor/config.ts` grants no access to private snapshots by itself.
+
+### Sync on Windows
+
+The Windows task **Token Burn Monitor Sync** runs every two minutes while the user is signed in and the computer is awake. The browser and local server can be closed. The task reads the Codex app server and local SQLite counts without starting research. To sync once, check the scheduled task or reinstall it after moving the project, use
+
+```powershell
+pnpm monitor:sync
+Get-ScheduledTaskInfo -TaskName 'Token Burn Monitor Sync'
+.\scripts\install-monitor.ps1
+```
+
+To stop uploading, use `Disable-ScheduledTask -TaskName 'Token Burn Monitor Sync'`. The latest snapshot remains available and will be marked stale. Protect the local `~/.token-burn-dashboard/monitor-device.key` file as a credential, including in backups. It authorizes updates to the snapshot only. Never commit it or send it to Vercel.
+
+The migration in `supabase/migrations` defines the table and access policies. Provision the one row separately using a confirmed Auth user's UUID and the lowercase SHA-256 hex digest of a fresh, random 64-character hex device credential. Hash the text without a trailing newline. To revoke a device, replace that digest and provision the corresponding new credential locally. No service-role key is used.
+
+## Live allowance and genealogy controls
+
+While the page is visible, it checks both Plus windows every 30 seconds via the local Codex app server. The API can reuse a reading for 10 seconds. Reset times use Eastern time. No language model is invoked for a reading. The charts below the panel continue to use the historical files and their own date selector.
+
+Each window has its own budget of 65% genealogy, 15% other projects and 20% reserve. A further five-point margin reduces the normal genealogy ceiling to 60 points. During the final 30 minutes of a window, unused project points become available in that window only. The controller always keeps projected total usage at or below 75% in both windows. Usage outside the controller can reduce room for new jobs.
+
+The figures are percentage points of each full allowance. Codex reports aggregate usage, so the controller charges each job the larger of its estimate and the observed increase in each window. This can include unrelated activity. It keeps a conservative running total when the account reading lags. An expired window needs a fresh reading with a new reset time. A job crossing a reset counts against the new window.
+
+### Running a controlled job
+
+The controller works without an open browser. It only governs commands passed to it. It does not intercept regular chats, schedule research, or interrupt a running job. Use short foreground commands that finish their own work before exiting. Estimates are admission checks and a job can overrun them.
+
+```powershell
+pnpm budget status
+pnpm budget pause
+pnpm budget resume
+pnpm test
+```
+
+To integrate a future worker, supply its estimated five-hour points, weekly points, and a program with arguments. For example, once a worker exists, a single batch estimated to cost 2 five-hour points and 0.25 weekly points could run with
+
+```powershell
+pnpm budget run 2 0.25 --wait -- node path/to/worker.mjs
+```
+
+Without `--wait`, a blocked launch exits with code 75. With it, the process checks again once per minute until the command fits or the waiting process is stopped. Each job needs a fresh preflight. Missing or stale readings, a manual pause, an outstanding job, or insufficient room in either window block admission. A smaller command can fit when a larger one cannot.
+
+The local ledger lives at `~/.token-burn-dashboard/budget.sqlite`, outside the repository. It holds pause state, the current claim and window balances. No job arguments, credentials or family records are written there. If a process crashes or the closing usage check fails, further jobs stay blocked. Verify the previous job has ended, then run `pnpm budget recover --job-ended` to reconcile it using a fresh reading. This leaves a manual pause intact.
+
+## Local genealogy workspace
+
+Open **Genealogy research → Open workspace** on [the local dashboard](http://127.0.0.1:3000). Add a person using a name or label. The record number distinguishes people with identical names. The four views are searchable.
+
+| View | What it stores |
+| --- | --- |
+| People | Names, alternate names in notes, and identifying context |
+| Evidence | Dated events, places, parent or spouse relationships, a citation and confidence per finding |
+| Queue | One research question per task, linked person, priority, two cost estimates and status |
+| Journal | Search notes, worker summaries, failed attempts and per-window charges |
+
+For **Parent of**, select the parent first and the child second. Record conflicting accounts as separate findings with their own citations. Dates accept text such as “about 1880”. Confidence is a reviewer judgment. The worker cannot turn its summary into verified evidence through the queue.
+
+Adding or editing records works without an allowance reading. Queuing a question does not launch a worker. The estimates start at 2 five-hour points and 0.25 weekly points as editable examples. Replace these with measured estimates as pilot results become available. Hold a question to skip it temporarily. Cancelled, failed and completed questions remain searchable and can be requeued explicitly. Duplicate checks ignore common differences in case, whitespace and trailing punctuation for the same person.
+
+### Dispatch and recovery
+
+The **Next eligible** indicator uses the displayed allowance. At dispatch, the controller reads both windows again and takes the first fitting task in high, normal, low priority order, oldest first within each priority. Generic jobs and queue jobs share one reservation. A smaller task can run when a larger one would encroach on the reserve. No schedule or external research provider is enabled.
+
+To process one question with a trusted foreground worker, use the following command with the worker's actual path.
+
+```powershell
+pnpm budget next --wait -- node path/to/worker.mjs
+```
+
+An empty queue exits successfully. Omit `--wait` to return code 75 when blocked. The worker receives one JSON object on standard input containing `taskId`, `question`, `estimate`, `subject` (including notes), the subject's `evidence`, directly linked `relatives` and up to ten recent `history` entries. Only use a worker trusted with these records. The browser cannot specify or run a command.
+
+The worker must exit with code zero and write one JSON object to standard output, for example `{"summary":"No matching entry in the searched index. Check the adjacent parish."}`. Include sources and unsuccessful searches in the summary. The summary limit is 16,000 characters. Invalid output or a nonzero exit marks the task failed. The controller records the result before checking closing usage. Use the recovery command above after an interruption. A stored result survives recovery. Missing results are marked failed for manual review.
+
+### Storage and privacy
+
+The private SQLite files are in `~/.token-burn-dashboard/`. Family records live in `genealogy.sqlite` and the allowance ledger lives in `budget.sqlite`. SQLite commits a queue reservation and its matching budget claim together. For a consistent backup, stop local jobs and the dashboard, then copy the entire directory to private storage. Keep both files together when restoring. These files rely on local OS access controls and are not separately encrypted. The existing Git and Vercel publish process does not include them.
 
 ## Refresh dashboard data
 

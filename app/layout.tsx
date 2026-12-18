@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import "./globals.css";
+import "./genealogy.css";
 
 export const metadata: Metadata = {
   title: "Token Burn Dashboard",
-  description: "A local dashboard for exact and estimated AI token usage.",
+  description: "Private allowance and research monitoring.",
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

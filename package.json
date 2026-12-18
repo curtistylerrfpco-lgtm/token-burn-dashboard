@@ -4,7 +4,11 @@
   "private": true,
   "packageManager": "pnpm@10.31.0+sha512.e3927388bfaa8078ceb79b748ffc1e8274e84d75163e67bc22e06c0d3aed43dd153151cbf11d7f8301ff4acb98c68bdc5cadf6989532801ffafe3b3e4a63c268",
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/local-dashboard.mjs dev",
+    "live": "node scripts/local-dashboard.mjs start",
+    "budget": "node --experimental-strip-types scripts/budget.mjs",
+    "monitor:sync": "node --experimental-strip-types scripts/sync-monitor.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint"

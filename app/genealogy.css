@@ -1,0 +1,65 @@
+.genealogy {
+  margin-top: 18px;
+  color: var(--soft);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.genealogy .controlHeader { border-bottom: none; }
+.genealogy :is(h2,h3,h4) { color: var(--ink); }
+.genealogy h3 { font-size: 18px; margin: 0; }
+.genealogy h4 { font-size: 16px; margin: 5px 0; }
+.genealogy p { margin: 4px 0; line-height: 1.45; white-space: pre-wrap; }
+.genealogy p:empty { display: none; }
+.genealogy [role="status"] { color: var(--good); }
+.genealogy [role="alert"] { color: var(--warn); }
+.genealogy button {
+  cursor: pointer;
+  border-radius: 6px;
+  border: 1px solid #45474e;
+  padding: 7px 12px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font-weight: 600;
+}
+.genealogy button:disabled { opacity: .5; }
+.genealogy button:hover { border-color: var(--accent); }
+.genealogy .primary, .researchTabs button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06232b;
+}
+.researchNav, .researchTabs, .researchButtons { display: flex; flex-wrap: wrap; gap: 8px; }
+.researchNav, .researchBody {
+  border-top: 1px solid var(--line);
+  padding: 16px 22px;
+}
+.researchNav { justify-content: space-between; }
+.researchTabs span { margin-left: 6px; opacity: .8; }
+.researchBody { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); gap: 28px; padding-block: 22px; }
+.researchBody form, .researchBody label { display: grid; gap: 14px; align-content: start; }
+.researchBody label { gap: 6px; font-weight: 600; min-width: 0; }
+.researchBody :is(input,textarea,select) {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid #44474c;
+  color: var(--ink);
+  background: var(--bg);
+  color-scheme: dark;
+}
+.researchBody textarea { resize: vertical; min-height: 72px; }
+.estimates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.researchBody form p, .records small { font-size: 13px; }
+.researchList .queueStatus { margin: 16px 0 4px; color: var(--accent); }
+.records { max-height: 560px; overflow: auto; }
+.records:empty::before { content: "No records to display."; display: block; margin-top: 20px; color: var(--muted); }
+.records article { margin-top: 14px; border-top: 1px solid var(--line); padding: 14px 0 0; }
+.records small { color: var(--soft); }
+.records button { margin-top: 8px; font-size: 13px; }
+@media (max-width: 720px) {
+  .researchBody { grid-template-columns: minmax(0,1fr); }
+  .researchNav, .researchBody { padding: 16px; }
+  .researchTabs { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+}
