@@ -58,7 +58,7 @@ Use the existing email and password for the authorized Supabase Auth account on 
 
 The monitor endpoint checks the user with Supabase and queries the snapshot with that user's token. Row-level security only returns the configured owner's record. Each successful device sync replaces a single snapshot. The payload includes allowance percentages and reset times, budget state and aggregate research counts. It excludes names, notes, questions, source citations, prompts, raw account responses and control commands. After five minutes without an update or a window reset, the page labels readings as stale. Browser refresh checks Supabase and cannot wake the computer.
 
-Historical daily totals and classifications are still tracked in the GitHub repository, separately from the private monitor. Keep personal identifying information out of the historical exports. The publishable client key in `lib/monitor/config.ts` grants no access to private snapshots by itself.
+The [production sign-in page](https://token-burn-dashboard-three.vercel.app/) includes the history refresh date so the nightly publisher can verify its deployment without credentials. Historical daily totals and classifications are still tracked in the public GitHub repository, separately from the private monitor. Keep personal identifying information out of the historical exports. The publishable client key in `lib/monitor/config.ts` grants no access to private snapshots by itself.
 
 ### Sync on Windows
 

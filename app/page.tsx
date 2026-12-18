@@ -7,5 +7,5 @@ import Remote from "./remote";
 export default async function Page() {
   const host = (await headers()).get("host");
   if (isLocalHost(host)) return <Dashboard {...historyData} />;
-  return <Remote />;
+  return <Remote updated={historyData.updated} />;
 }

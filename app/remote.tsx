@@ -12,7 +12,7 @@ const format = (time: number) => new Date(time).toLocaleString(undefined, {
 });
 const percent = (n: number) => Number(n.toFixed(2)) + "%";
 
-export default function Remote() {
+export default function Remote({ updated }: { updated: string }) {
   const [history, setHistory] = useState<typeof historyData>();
   const [data, setData] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
@@ -105,7 +105,8 @@ export default function Remote() {
       <label>Password<input name="password" type="password" autoComplete="current-password" disabled={!ready} required /></label>
       {message && <p role="alert">{message}</p>}
       <button disabled={busy || !ready}>{busy ? "Checking access…" : "Sign in"}</button>
-      <small>Read-only access · Family records stay on your computer</small>
+      <small>Read-only access · Family records stay on your computer<br />
+        Usage history refreshed {updated}</small>
     </form>
   </main>;
 
