@@ -62,7 +62,7 @@ The [production sign-in page](https://token-burn-dashboard-three.vercel.app/) in
 
 ### Sync on Windows
 
-The Windows task **Token Burn Monitor Sync** runs every two minutes while the user is signed in and the computer is awake. The browser and local server can be closed. The task reads the Codex app server and local SQLite counts without starting research. To sync once, check the scheduled task or reinstall it after moving the project, use
+The Windows task **Token Burn Monitor Sync** runs every two minutes while the user is signed in and the computer is awake. Windows Script Host starts Node with its console hidden from the outset and returns its exit code to Task Scheduler. The browser and local server can be closed. The task reads the Codex app server and local SQLite counts without starting research. Re-running the installer replaces the launcher while preserving the existing schedule. To sync once, check the scheduled task or reinstall it after moving the project, use
 
 ```powershell
 pnpm monitor:sync
@@ -80,7 +80,9 @@ While the page is visible, it checks both Plus windows every 30 seconds via the 
 
 Each window has its own budget of 65% genealogy, 15% other projects and 20% reserve. A further five-point margin reduces the normal genealogy ceiling to 60 points. During the final 30 minutes of a window, unused project points become available in that window only. The controller always keeps projected total usage at or below 75% in both windows. Usage outside the controller can reduce room for new jobs.
 
-The figures are percentage points of each full allowance. Codex reports aggregate usage, so the controller charges each job the larger of its estimate and the observed increase in each window. This can include unrelated activity. It keeps a conservative running total when the account reading lags. An expired window needs a fresh reading with a new reset time. A job crossing a reset counts against the new window.
+The large number is the percentage left on the whole account. The genealogy budget is measured in points of each full allowance. Codex reports aggregate usage, so the controller initially charges each job the larger of its estimate and the observed increase in each window. This can include unrelated activity. The journal keeps those initial charges for audit.
+
+After five minutes without another settlement, a fresh check while idle can reduce each window's running estimate and usage floor to the account total plus one rounding point. Each counter must have advanced since its baseline and be at least as high as its last observed peak. Pauses, restrictions, active jobs, inconsistent resets and stale readings prevent adjustments. Late increases in account usage still reduce available room. An expired window needs a fresh reading with a new reset time. A job crossing a reset counts against the new window.
 
 ### Running a controlled job
 

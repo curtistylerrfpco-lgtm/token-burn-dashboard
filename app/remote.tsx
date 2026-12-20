@@ -129,11 +129,11 @@ export default function Remote({ updated }: { updated: string }) {
         return <div className="limit" key={key}>
           <h3>{key === "fiveHour" ? "Five-hour" : "Weekly"} allowance</h3>
           {w ? <>
-            <div className="remaining"><strong>{percent(100 - w.used)}</strong> {stale ? "at last sync" : "left"}</div>
+            <div className="remaining"><strong>{percent(100 - w.used)}</strong> {stale ? "left at last sync" : "left on account"}</div>
             <div className="meter"><i style={{ width: percent(100 - w.used) }} /></div>
             <div className="reset">Reset · {format(w.reset)}</div>
-            <div className="budgetLine">Genealogy estimate <b>{percent(w.charged)}</b></div>
-            <div className="budgetLine">{w.recovery ? "With unused capacity" : "Budget remaining"} <b>{percent(w.available)}</b></div>
+            <div className="budgetLine">Genealogy estimate <b>{Number(w.charged.toFixed(2))} pts</b></div>
+            <div className="budgetLine">{w.recovery ? "Genealogy with recovery" : "Genealogy remaining"} <b>{Number(w.available.toFixed(2))} pts</b></div>
           </> : <p>Local reading unavailable.</p>}
         </div>;
       })}

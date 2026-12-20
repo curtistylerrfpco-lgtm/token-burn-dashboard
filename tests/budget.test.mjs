@@ -103,6 +103,58 @@ test("jobs spanning a reset keep their estimate in the new window", () => {
   assert.equal(ledger.balances.weekly.floor, 41);
 });
 
+test("delayed review bounds old estimates by account use, preserving a rounding point", () => {
+  const ledger = emptyLedger();
+  const start = sample(14, 2);
+  const estimate = { fiveHour: 15, weekly: 3 };
+  for (const [i, percent] of [16,19,23].entries()) {
+    assert.equal(admit(start, ledger, now, estimate, "q"), "");
+    start.windows.fiveHour.used = percent;
+    start.windows.weekly.used = i === 2 ? 4 : 3;
+    settle(ledger, "q", start);
+  }
+  const at = now + 5 * minute;
+  assert.equal(evaluate(start, ledger, now).reviewAt, at);
+  assert.equal(evaluate({ ...start, checked: at - 1 }, ledger, at).windows.fiveHour.charged, 45);
+  const fresh = { ...sample(26,4), checked: at };
+  const s = evaluate(fresh, ledger, at);
+  assert.equal(s.windows.fiveHour.charged, 27);
+  assert.equal(s.windows.weekly.charged, 5);
+  assert.equal(s.windows.fiveHour.available, 33);
+  assert.equal(s.windows.weekly.available, 55);
+  assert.equal(s.reviewAt, undefined);
+  assert.equal(admit(fresh,ledger,at,estimate,"next"), "");
+  settle(ledger,"next",fresh);
+  assert.equal(ledger.balances.fiveHour.charged, 42);
+  // A completely flat meter cannot repeatedly release the same reservation.
+  const later = at + 6 * minute;
+  assert.equal(evaluate({...fresh,checked:later},ledger,later).windows.fiveHour.charged,42);
+  const changed = evaluate({...sample(28,4),checked:later},ledger,later);
+  assert.equal(changed.windows.fiveHour.charged,29);
+  assert.equal(changed.windows.weekly.charged,8);
+});
+
+test("only fresh, consistent, idle readings can release estimates in the current window", () => {
+  const l = emptyLedger();
+  assert.equal(admit(sample(5,1),l,now,{fiveHour:15,weekly:3},"q"),"");
+  settle(l,"q",sample(8,2));
+  const at = now + 6 * minute;
+  const s = {...sample(8,2),checked:at};
+  for (const [reading,patch] of [
+    [s,{paused:true}], [s,{active:{id:"busy"}}], [{...s,restricted:true},{}],
+    [{...s,checked:at-60001},{}], [{...s,checked:at+1},{}],
+    [{...sample(9,3,101),checked:at},{}]
+  ]) {
+    const copy = {...structuredClone(l), ...patch};
+    assert.ok(evaluate(reading,copy,at).reason);
+    assert.deepEqual(copy.balances,l.balances);
+  }
+  assert.equal(evaluate({...sample(7,2),checked:at},l,at).windows.fiveHour.charged,15);
+  assert.equal(evaluate(s,l,at).windows.fiveHour.charged,9);
+  assert.equal(evaluate({...sample(72,2),checked:at},l,at).windows.fiveHour.available,3);
+  assert.equal(evaluate({...sample(72,2),checked:at},l,at).windows.fiveHour.charged,9);
+});
+
 test("SQLite persists a crash lock, rolls back errors and preserves manual pause", t => {
   const dir = mkdtempSync(join(tmpdir(), "budget-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

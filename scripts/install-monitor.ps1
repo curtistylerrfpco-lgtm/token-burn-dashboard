@@ -11,10 +11,20 @@ $existing = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
 if ($existing -and ($existing.Actions.WorkingDirectory -ne $project)) {
     throw 'An unrelated task has this name.'
 }
-$action = New-ScheduledTaskAction -WorkingDirectory $project -Execute 'powershell.exe' -Argument (
-    '-NoProfile -NonInteractive -WindowStyle Hidden -Command "& ''' + $node.Replace("'", "''") +
-    ''' --experimental-strip-types scripts/sync-monitor.mjs; exit $LASTEXITCODE"'
+$hostPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
+$launcher = Join-Path $PSScriptRoot 'sync-hidden.js'
+if (!(Test-Path -LiteralPath $hostPath) -or !(Test-Path -LiteralPath $launcher)) {
+    throw 'Windows Script Host and the sync launcher are required.'
+}
+$action = New-ScheduledTaskAction -WorkingDirectory $project -Execute $hostPath -Argument (
+    '//B //NoLogo "' + $launcher + '" "' + $node + '"'
 )
+if ($existing) {
+    # Keep the existing schedule, account, power settings and enablement.
+    Set-ScheduledTask -TaskName $name -TaskPath $existing.TaskPath -Action $action | Out-Null
+    Get-ScheduledTaskInfo -TaskName $name | Select-Object LastRunTime, NextRunTime, LastTaskResult
+    return
+}
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2)
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 1)
 $principal = New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive -RunLevel Limited

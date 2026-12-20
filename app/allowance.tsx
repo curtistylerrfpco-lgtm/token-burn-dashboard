@@ -112,11 +112,11 @@ export default function Allowance() {
               <h3>{key === "fiveHour" ? "Five-hour" : "Weekly"}</h3>
               <span>{points(w.used)} used</span>
             </div>
-            <div className="remaining"><strong>{points(100 - w.used)}</strong> left</div>
+            <div className="remaining"><strong>{points(100 - w.used)}</strong> left on account</div>
             <div className="meter" aria-hidden="true"><i style={{ width: points(100 - w.used) }}/></div>
             <div className="reset">Resets in {countdown(w.reset - now)} <span>{date.format(w.reset)}</span></div>
-            <div className="budgetLine">Genealogy estimate <b>{points(w.charged)}</b></div>
-            <div className="budgetLine">{w.recovery ? "With unused capacity" : "Budget remaining"} <b>{points(w.available)}</b></div>
+            <div className="budgetLine">Genealogy estimate <b>{Number(w.charged.toFixed(2))} pts</b></div>
+            <div className="budgetLine">{w.recovery ? "Genealogy with recovery" : "Genealogy remaining"} <b>{Number(w.available.toFixed(2))} pts</b></div>
           </div>;
         })}
         <div className="limit allocation">
@@ -133,7 +133,7 @@ export default function Allowance() {
             <span><b>{policy.reserve}%</b>Reserve</span>
           </div>
           <p>{status.reason || (recovery ? "Unused project capacity is available only in windows resetting within 30 minutes." :
-            "Each new job must fit both windows. Unused project capacity opens in the last 30 minutes.")}</p>
+            "Jobs must fit both windows. After five minutes, fresh readings can reduce estimates. Unused project points open in the last 30 minutes.")}</p>
         </div>
       </div> : <p className="limit" role="status">{error || "Checking both allowance windows…"}</p>}
       <div className="controlFoot">
