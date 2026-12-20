@@ -15,9 +15,9 @@ export async function GET(request: Request) {
     // Supabase verifies the token. Pass it through to PostgREST so the database
     // independently checks ownership, even for other users of this project.
     const user = await get("/auth/v1/user");
-    if (!user.ok) return deny(user.status >= 500 ? 503 : 401);
+    if (!user.ok) return deny([401, 403].includes(user.status) ? 401 : 503);
     const result = await get("/rest/v1/token_burn_monitor?select=snapshot");
-    if (!result.ok) return deny(result.status >= 500 ? 503 : 403);
+    if (!result.ok) return deny([401, 403].includes(result.status) ? result.status : 503);
     const rows = await result.json();
     if (rows.length !== 1) return deny(403);
     const history = new URL(request.url).searchParams.has("history") ? historyData : undefined;

@@ -31,6 +31,9 @@
 .remoteLogin p, .remoteLogin small { margin: 0; line-height: 1.5; }
 .remoteLogin p:not(.label), .remoteLogin small { color: var(--soft); }
 .remoteLogin label { display: grid; gap: 7px; font-size: 14px; }
+.remoteLogin label.remember { display: flex; align-items: center; gap: 10px; }
+.remoteLogin .remember input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.remoteLogin .remember + small { margin-top: -14px; padding-left: 28px; }
 .remoteLogin input, .remoteLogin button {
   background: var(--bg);
   color: var(--ink);
