@@ -10,6 +10,7 @@ import { snapshot } from "../lib/monitor/snapshot.ts";
 import { workerStats } from "../lib/monitor/worker.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { syncWorkspace } from "./workspace-sync.mjs";
 
 async function scheduleInfo() {
   if (process.platform !== "win32") return null;
@@ -55,6 +56,7 @@ async function sync() {
   if (!response.ok || (await response.json())[0]?.singleton !== true)
     throw Error("Upload refused (" + response.status + ")");
   console.log("Monitor synced at " + new Date(data.synced).toISOString() + (data.windows ? "" : " without an allowance reading"));
+  await syncWorkspace(device);
 }
 sync().catch(error => {
   console.error(error.message.startsWith("Upload refused") ? error.message : "Monitor sync failed. Check device setup and connectivity.");

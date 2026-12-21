@@ -71,6 +71,16 @@
 .gemini .researchList, .gemini .researchBody > div { min-width: 0; overflow-wrap: anywhere; }
 .gemini .confirm { grid-template-columns: auto 1fr; align-items: start; font-size: 13px; }
 .gemini .confirm input { width: 16px; height: 16px; }
+.remoteWorkspace .viewerFilters { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.remoteWorkspace .viewerFilters p, .remoteWorkspace .sourceRef { color: var(--muted); font-size: 13px; }
+.remoteWorkspace .researchList { min-width: 0; }
+.remoteWorkspace .researchList > strong { color: var(--accent); }
+.remoteWorkspace .researchBody select { text-overflow: ellipsis; }
+.remoteWorkspace a { color: var(--accent); }
+.remoteWorkspace .records { padding-right: 10px; }
+.remoteWorkspace .records h4 { margin: 6px 0; font-size: 16px; line-height: 1.4; }
+.remoteWorkspace .records article:first-child { border-top: 0; padding-top: 0; }
+.remoteWorkspace .records button { margin-bottom: 4px; }
 @media (max-width: 720px) {
   .researchBody { grid-template-columns: minmax(0,1fr); }
   .researchNav, .researchBody { padding: 16px; }

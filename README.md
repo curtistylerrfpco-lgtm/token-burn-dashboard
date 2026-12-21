@@ -54,6 +54,10 @@ Both local launchers bind to 127.0.0.1. Use the same Windows user and Codex acco
 
 ## Remote monitoring
 
+After signing in, choose **Genealogy research → Open workspace**. The Queue, People, Evidence and Journal tabs support read-only search. Use the person filter or open a person's linked records. Search terms stay in the browser. Closing the panel or signing out clears the displayed records. Use the local dashboard for all edits and worker controls.
+
+The Windows sync task exports these four collections separately from the aggregate monitor. It uploads a compressed copy directly to Supabase over HTTPS when the content changes and at least daily while online. [Supabase Vault](https://supabase.com/docs/guides/database/vault) encrypts the copy at rest. The browser requests it from Supabase only while the workspace is open. Database functions restrict reads to the configured dashboard owner and writes to the provisioned device. Supabase administrators with privileged Vault access can also read it. No workspace contents, drafts, or device credentials are included in the Git repository or Vercel build. The copy includes notes and citations but excludes source files. SQLite remains authoritative.
+
 Use the existing email and password for the authorized Supabase Auth account on the Codex project. The browser submits credentials directly to Supabase over HTTPS. The Supabase client renews the session automatically and stores it in this tab’s session storage by default, so reloading the page keeps you signed in. On a private device, select **Keep me signed in on this device** to save the session in local storage across browser restarts. Browser storage contains access and refresh tokens. The dashboard never stores your password. Only the access token goes to the same-origin monitor endpoint, where Supabase verifies access on every read. Use **Sign out** before sharing the device. A revoked session or cleared browser storage requires a new sign-in.
 
 The monitor endpoint checks the user with Supabase and queries the snapshot with that user's token. Row-level security only returns the configured owner's record. Each successful device sync replaces a single snapshot. The payload includes allowance percentages and reset times, budget state and aggregate research counts. It excludes names, notes, questions, source citations, prompts, raw account responses and control commands. After five minutes without an update or a window reset, the page labels readings as stale. Browser refresh checks Supabase and cannot wake the computer.
@@ -70,7 +74,7 @@ Get-ScheduledTaskInfo -TaskName 'Token Burn Monitor Sync'
 .\scripts\install-monitor.ps1
 ```
 
-To stop uploading, use `Disable-ScheduledTask -TaskName 'Token Burn Monitor Sync'`. The latest snapshot remains available and will be marked stale. Protect the local `~/.token-burn-dashboard/monitor-device.key` file as a credential, including in backups. It authorizes updates to the snapshot only. Never commit it or send it to Vercel.
+To stop uploading, use `Disable-ScheduledTask -TaskName 'Token Burn Monitor Sync'`. The latest snapshot and workspace copy remain available. The dashboard marks old monitor readings stale and shows the workspace copy time separately. Protect the local `~/.token-burn-dashboard/monitor-device.key` file as a credential, including in backups. It authorizes updates to the monitor and workspace copy. Never commit it or send it to Vercel.
 
 The migration in `supabase/migrations` defines the table and access policies. Provision the one row separately using a confirmed Auth user's UUID and the lowercase SHA-256 hex digest of a fresh, random 64-character hex device credential. Hash the text without a trailing newline. To revoke a device, replace that digest and provision the corresponding new credential locally. No service-role key is used.
 

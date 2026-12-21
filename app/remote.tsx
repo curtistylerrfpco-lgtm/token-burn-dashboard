@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import RemoteWorkspace from "./remote-workspace";
 import { openMonitorAuth } from "../lib/monitor/auth";
 import { isStale, type Snapshot } from "../lib/monitor/snapshot";
 import type { historyData } from "../lib/monitor/history";
@@ -23,6 +24,12 @@ export default function Remote({ updated }: { updated: string }) {
   const pending = useRef<AbortController | null>(null);
   const [retry, setRetry] = useState(false);
   const [canRemember, setCanRemember] = useState(false);
+  const workspaceToken = useCallback(async () => {
+    const current = client.current;
+    if (!current) return;
+    const session = await current.auth.getSession();
+    if (current === client.current && !session.error) return session.data.session?.access_token;
+  }, []);
 
   function reset(reason = "") {
     pending.current?.abort();
@@ -179,7 +186,7 @@ export default function Remote({ updated }: { updated: string }) {
   const stale = !!message || !data || isStale(data, now);
   const worker = data?.worker;
   const late = !!worker?.next && now > worker.next + 120000;
-  return <Dashboard {...history} daily={worker?.daily} monitor={<section className="panel allowance">
+  return <Dashboard {...history} daily={worker?.daily} monitor={<><section className="panel allowance">
     <div className="controlHeader">
       <div>
         <p className="label">Remote monitor · Read only</p>
@@ -242,5 +249,7 @@ export default function Remote({ updated }: { updated: string }) {
       <span>{data ? "Last sync · " + format(data.synced) : "Waiting for first sync"}</span>
       <span>{stale ? "Check the local computer and sync task." : "The local computer sends a snapshot every two minutes."}</span>
     </div>
-  </section>} />;
+  </section>
+  <RemoteWorkspace getToken={workspaceToken}/>
+  </>} />;
 }
