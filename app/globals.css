@@ -299,6 +299,15 @@ h1 {
   padding: 16px;
 }
 
+.peakDay .stat {
+  container-type: inline-size;
+}
+
+.peakDay .stat strong {
+  white-space: nowrap;
+  font-size: min(42px, 16cqi);
+}
+
 .source {
   border-top: 1px solid var(--line);
   padding-top: 12px;

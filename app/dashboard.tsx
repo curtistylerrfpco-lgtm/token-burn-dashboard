@@ -179,7 +179,7 @@ export default function TokenBurnDashboard({ rows, updated, monitor }: {
           title={peakDay?.driver || "No data"}
           note={peakDay?.evidence || "Add evidence notes to explain why a day spiked."}
         >
-          <div className="sourceGrid">
+          <div className="sourceGrid peakDay">
             <Metric label="Date" value={peakDay?.date || "n/a"} note="local bucket" />
             <Metric label="Burn" value={formatTokens(peakDay?.total || 0)} note="all sources" />
           </div>
