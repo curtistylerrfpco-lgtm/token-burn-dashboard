@@ -14,7 +14,7 @@ export type Balance = {
   baseline?: number; peak?: number;
 };
 export type Claim = { id: string; before: Snapshot; estimate: Pair<number> };
-export type Ledger = { paused: boolean; active: Claim | null; balances: Partial<Pair<Balance>>; settled: number };
+export type Ledger = { paused: boolean; active: Claim | null; geminiClaim?: string; balances: Partial<Pair<Balance>>; settled: number };
 
 export function emptyLedger(): Ledger {
   return { paused: false, active: null, balances: {}, settled: 0 };
@@ -73,7 +73,7 @@ export function evaluate(snapshot: Snapshot, ledger: Ledger, now: number) {
   });
   let reason = "";
   if (ledger.paused) reason = "Manually paused";
-  else if (ledger.active) reason = "One job is running or awaiting reconciliation";
+  else if (ledger.active || ledger.geminiClaim) reason = "One job is running or awaiting reconciliation";
   else if (snapshot.restricted) reason = "Codex reports an account restriction";
   else if (snapshot.checked > now || now - snapshot.checked > policy.maxAgeMs ||
            snapshot.checked < ledger.settled || keys.some(k => snapshot.windows[k].reset <= now))
@@ -94,7 +94,7 @@ export function evaluate(snapshot: Snapshot, ledger: Ledger, now: number) {
   if (!reason && !windows.fiveHour.available) reason = "Five-hour budget exhausted";
   if (!reason && !windows.weekly.available) reason = "Weekly budget exhausted";
   const reviewAt = ledger.settled + policy.reviewDelayMs;
-  return { windows, reason, checked: snapshot.checked, paused: ledger.paused, active: !!ledger.active,
+  return { windows, reason, checked: snapshot.checked, paused: ledger.paused, active: !!(ledger.active || ledger.geminiClaim),
     reviewAt: ledger.settled && snapshot.checked < reviewAt ? reviewAt : undefined };
 }
 

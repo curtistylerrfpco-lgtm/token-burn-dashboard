@@ -24,7 +24,9 @@ export function takeNext(before: Snapshot, now = Date.now(), folder?: string) {
       .all(task.person, task.person);
     const history = db.prepare(`SELECT question,summary,outcome,created FROM family.journal
       WHERE person=? ORDER BY id DESC LIMIT 10`).all(task.person);
-    return { id, payload: { taskId: task.id, question: task.question, estimate, subject, evidence, relatives, history } };
+    const unverifiedExcerpts = db.prepare(`SELECT id,source,excerpt,result FROM family.extractions
+      WHERE task=? AND state='review' ORDER BY id`).all(task.id);
+    return { id, payload: { taskId: task.id, question: task.question, estimate, subject, evidence, relatives, history, unverifiedExcerpts } };
   }, folder);
 }
 

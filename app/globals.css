@@ -126,6 +126,10 @@ h1 {
 .actions button:hover { border-color: var(--accent); }
 .actions button:disabled { opacity: .55; cursor: wait; }
 .limits { display: grid; grid-template-columns: repeat(2, 1fr) 1.13fr; }
+.workerMonitor { border-top: 1px solid var(--line); }
+.workerMonitor .budgetLine { flex-wrap: wrap; column-gap: 8px; }
+.workerMonitor .budgetLine b { white-space: nowrap; }
+.workerState { display: block; color: var(--accent); margin: 8px 0; }
 .limit { padding: 20px 22px; font-size: 14px; color: var(--soft); }
 .limit + .limit { border-left: 1px solid var(--line); }
 .limit h3 { font-size: 17px; color: var(--ink); }

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Allowance from "./allowance";
 
 import type { BurnRow } from "../lib/burn-data";
-import { sourceColumns, sumSource } from "../lib/burn-data";
+import { mergeWorkerDays, sourceColumns, sumSource } from "../lib/burn-data";
 import { getWindowRows, type WindowKey, windows } from "../lib/date-windows";
 import {
   fermiScale,
@@ -15,12 +15,14 @@ import {
   weeklyTotals,
 } from "../lib/token-math";
 
-export default function TokenBurnDashboard({ rows, updated, monitor }: {
-  rows: BurnRow[]; updated: string; monitor?: React.ReactNode;
+export default function TokenBurnDashboard({ rows, updated, monitor, daily }: {
+  rows: BurnRow[]; updated: string; monitor?: React.ReactNode; daily?:Record<string,number>;
 }) {
   const [windowKey, setWindowKey] = useState<WindowKey>("180");
-
-  const selectedRows = useMemo(() => getWindowRows(rows, windowKey), [windowKey]);
+  const [localDays,setLocalDays]=useState<Record<string,number>>({});
+  const selectedRows = useMemo(() => getWindowRows(mergeWorkerDays(rows,daily??localDays),windowKey),
+    [rows,daily,localDays,windowKey]);
+  const meterDate=Object.keys(daily??localDays).sort().at(-1);
   const total = sumTokens(selectedRows);
   const maxDay = Math.max(...selectedRows.map((row) => row.total), 0);
   const peakDay = selectedRows.reduce(
@@ -45,7 +47,7 @@ export default function TokenBurnDashboard({ rows, updated, monitor }: {
         </svg>
         <h1>Token Burn Dashboard</h1>
       </header>
-      {monitor ?? <Allowance />}
+      {monitor ?? <Allowance onMeter={setLocalDays} />}
       <section className="hero">
         <div>
           <p className="eyebrow">All sources · Updated {updated}</p>
@@ -114,7 +116,7 @@ export default function TokenBurnDashboard({ rows, updated, monitor }: {
         <Panel
           label="Source split"
           title="Exact beside estimated"
-          note="The source labels are part of the dashboard, not a footnote."
+          note="Exact values use recorded token counts. Export estimates use visible text."
         >
           <div className="sourceGrid">
             {sourceColumns.map((source) => {
@@ -123,18 +125,17 @@ export default function TokenBurnDashboard({ rows, updated, monitor }: {
               return (
                 <div key={source.key} className="source">
                   <span className={`pill ${source.fidelity}`}>{source.fidelity}</span>
-                  <strong>{formatTokens(value)}</strong>
+                  <strong>{source.key==="gemini_openclaw_tokens" ? value.toLocaleString("en-US") : formatTokens(value)}</strong>
                   <span className="muted">
-                    {source.label} / {share}%
+                    {source.label} / {share===0 && value>0 ? "<1" : share}%
                   </span>
                 </div>
               );
             })}
           </div>
           <p className="footerNote">
-            Refreshed {updated}. Codex totals are exact
-            thread snapshots bucketed by last update; Gemini/Open Claw uses exact local
-            usage records; Gemini and ChatGPT exports are estimated from visible text.
+            History refreshed {updated}. OpenClaw includes session logs and metered calls{meterDate ? " through " + meterDate : ""}.
+            Codex totals use the last update date of each thread.
           </p>
         </Panel>
 
@@ -202,7 +203,7 @@ export default function TokenBurnDashboard({ rows, updated, monitor }: {
                 <th>Total</th>
                 <th>7d avg</th>
                 <th>Codex exact</th>
-                <th>Gemini/Open Claw exact</th>
+                <th>Gemini/OpenClaw exact</th>
                 <th>Gemini export est.</th>
                 <th>ChatGPT est.</th>
                 <th>Driver</th>
@@ -218,8 +219,8 @@ export default function TokenBurnDashboard({ rows, updated, monitor }: {
                     </td>
                     <td>{formatTokens(row.total)}</td>
                     <td>{formatTokens(movingAverage7(selectedRows, originalIndex))}</td>
-                    <td>{formatTokens(row.codex_tokens)}</td>
-                    <td>{formatTokens(row.gemini_openclaw_tokens)}</td>
+                    <td>{row.date>updated ? "Pending" : formatTokens(row.codex_tokens)}</td>
+                    <td>{row.gemini_openclaw_tokens.toLocaleString("en-US")}</td>
                     <td>{formatTokens(row.gemini_export_est)}</td>
                     <td>{formatTokens(row.chatgpt_est)}</td>
                     <td>{row.driver}</td>

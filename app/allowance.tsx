@@ -22,7 +22,7 @@ function points(value: number) {
   return Number(value.toFixed(2)) + "%";
 }
 
-export default function Allowance() {
+export default function Allowance({onMeter}:{onMeter:(daily:Record<string,number>)=>void}) {
   const [data, setData] = useState<Status>();
   const [error, setError] = useState("");
   const [now, setNow] = useState(0);
@@ -42,7 +42,9 @@ export default function Allowance() {
       const response = await fetch("/api/allowance", { cache: "no-store", headers, signal: AbortSignal.timeout(25000) });
       if (response.status === 404) { setLocal(false); return; }
       if (!response.ok) throw Error();
-      setData(await response.json());
+      const reading=await response.json();
+      setData(reading);
+      if (reading.daily) onMeter(reading.daily);
       setNow(Date.now());
       setError("");
     } catch {
@@ -53,7 +55,7 @@ export default function Allowance() {
       loading.current = false;
       setBusy(false);
     }
-  }, []);
+  }, [onMeter]);
 
   useEffect(() => {
     if (!["127.0.0.1", "localhost"].includes(location.hostname)) return;

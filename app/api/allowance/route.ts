@@ -1,6 +1,8 @@
 import { readLimits } from "../../../lib/budget/codex";
 import { evaluate, type Snapshot } from "../../../lib/budget/policy";
 import { transact } from "../../../lib/budget/store";
+import { family } from "../../../lib/genealogy/database";
+import { workerDays } from "../../../lib/monitor/worker";
 import { allowed, headers, hidden, unavailable } from "../../../lib/local-access";
 
 export const runtime = "nodejs";
@@ -19,7 +21,7 @@ export async function GET(request: Request) {
       cached = await pending;
     }
     const snapshot = cached;
-    const status = transact(ledger => evaluate(snapshot, ledger, Date.now()));
+    const status = family((db,ledger) => ({...evaluate(snapshot, ledger, Date.now()),daily:workerDays(db,Date.now())}));
     return Response.json(status, { headers });
   } catch {
     cached = undefined;

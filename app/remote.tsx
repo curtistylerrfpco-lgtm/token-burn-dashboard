@@ -177,11 +177,13 @@ export default function Remote({ updated }: { updated: string }) {
   </main>;
 
   const stale = !!message || !data || isStale(data, now);
-  return <Dashboard {...history} monitor={<section className="panel allowance">
+  const worker = data?.worker;
+  const late = !!worker?.next && now > worker.next + 120000;
+  return <Dashboard {...history} daily={worker?.daily} monitor={<section className="panel allowance">
     <div className="controlHeader">
       <div>
         <p className="label">Remote monitor · Read only</p>
-        <h2>{stale ? "Awaiting a fresh update" : "Controller · " + data.state}</h2>
+        <h2>{stale ? "Awaiting a fresh update" : worker?.waiting ? "Codex · Waiting for budget" : "Controller · " + data.state}</h2>
       </div>
       <div className="actions">
         <button onClick={() => read()}>Refresh</button>
@@ -212,6 +214,30 @@ export default function Remote({ updated }: { updated: string }) {
         <p>{policy.genealogy}% genealogy · {policy.projects}% other projects · {policy.reserve}% reserve</p>
       </div>
     </div>}
+    {worker && <section aria-label="OpenClaw activity" className="workerMonitor">
+      <div className="limits">
+        <div className="limit">
+          <h3>OpenClaw · Gemini</h3>
+          <b className="workerState">{stale ? "Last known · " : late ? "Update overdue · " : ""}{worker.state}</b>
+          <div className="budgetLine">Last run <b>{worker.last ? format(worker.last) : "—"}</b></div>
+          <div className="budgetLine">Next check <b>{worker.next && !late && !stale ? format(worker.next) : "—"}</b></div>
+        </div>
+        <div className="limit">
+          <h3>Archive searches</h3>
+          <div className="budgetLine">Queued / completed <b>{worker.searches} / {worker.completed}</b></div>
+          <div className="budgetLine">Excerpts waiting <b>{worker.pending}</b></div>
+          <div className="budgetLine">Drafts for review <b>{worker.drafts}</b></div>
+          {!!worker.failed && <div className="budgetLine">Failed searches <b>{worker.failed}</b></div>}
+        </div>
+        <div className="limit allocation">
+          <h3>Gemini monthly usage</h3>
+          <div className="budgetLine">Estimated / limit <b>${(worker.micros/1e6).toFixed(6)} / ${worker.limit/1e6}</b></div>
+          <div className="meter"><i style={{width:percent(Math.min(100,worker.micros/worker.limit*100))}}/></div>
+          <div className="budgetLine">Exact tokens <b>{worker.tokens.toLocaleString()}</b></div>
+          <div className="reset">USD before credits · Includes reservations</div>
+        </div>
+      </div>
+    </section>}
     <div className="controlFoot">
       <span>{data ? "Last sync · " + format(data.synced) : "Waiting for first sync"}</span>
       <span>{stale ? "Check the local computer and sync task." : "The local computer sends a snapshot every two minutes."}</span>

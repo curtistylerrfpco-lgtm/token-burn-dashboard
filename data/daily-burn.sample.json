@@ -1241,13 +1241,13 @@
   },
   {
     "date": "2026-10-04",
-    "codex_tokens": 15115372,
+    "codex_tokens": 8229841,
     "gemini_openclaw_tokens": 0,
     "gemini_export_est": 0,
     "chatgpt_est": 0,
-    "total": 15115372,
-    "driver": "admin",
-    "evidence": "Codex exact; scrubbed admin day"
+    "total": 8229841,
+    "driver": "planning",
+    "evidence": "Codex exact; scrubbed planning day"
   },
   {
     "date": "2026-10-06",
@@ -1671,12 +1671,23 @@
   },
   {
     "date": "2026-12-20",
-    "codex_tokens": 157284978,
+    "codex_tokens": 272473,
     "gemini_openclaw_tokens": 0,
     "gemini_export_est": 0,
     "chatgpt_est": 0,
-    "total": 157284978,
+    "total": 272473,
     "driver": "shipping",
     "evidence": "Codex exact; scrubbed shipping day"
+  },
+  {
+    "date": "2026-12-21",
+    "codex_tokens": 188023720,
+    "gemini_openclaw_tokens": 1784,
+    "gemini_worker_tokens": 1784,
+    "gemini_export_est": 0,
+    "chatgpt_est": 0,
+    "total": 188025504,
+    "driver": "shipping",
+    "evidence": "Codex exact, Gemini/Open Claw exact; scrubbed shipping day"
   }
 ]

@@ -7,11 +7,32 @@ import { evaluate } from "../lib/budget/policy.ts";
 import { family } from "../lib/genealogy/database.ts";
 import { endpoint, apikey } from "../lib/monitor/config.ts";
 import { snapshot } from "../lib/monitor/snapshot.ts";
+import { workerStats } from "../lib/monitor/worker.ts";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+async function scheduleInfo() {
+  if (process.platform !== "win32") return null;
+  const script = `
+    $ErrorActionPreference='Stop'
+    $task=Get-ScheduledTask -TaskName 'Token Burn Gemini Excerpts'
+    $info=$task | Get-ScheduledTaskInfo
+    [pscustomobject]@{
+      last=([DateTimeOffset]$info.LastRunTime).ToUnixTimeMilliseconds()
+      next=if ($info.NextRunTime) { ([DateTimeOffset]$info.NextRunTime).ToUnixTimeMilliseconds() } else { 0 }
+      running=($task.State -eq 'Running')
+      disabled=($task.State -eq 'Disabled')
+      failed=($info.LastTaskResult -notin 0,267009,267011)
+    } | ConvertTo-Json -Compress`;
+  const {stdout}=await promisify(execFile)("powershell.exe",["-NoProfile","-NonInteractive","-Command",script],
+    {windowsHide:true,timeout:10000});
+  return JSON.parse(stdout);
+}
 
 async function sync() {
   const device = readFileSync(join(homedir(), ".token-burn-dashboard", "monitor-device.key"), "utf8").trim();
   if (!/^[0-9a-f]{64}$/.test(device)) throw Error("Invalid local device credential");
-  const limits = await readLimits().catch(() => null);
+  const [limits,schedule] = await Promise.all([readLimits().catch(() => null),scheduleInfo().catch(() => null)]);
   const data = family((db, ledger) => {
     const now = Date.now();
     const counts = db.prepare(`SELECT
@@ -22,7 +43,9 @@ async function sync() {
       count(*) FILTER (WHERE state='running') AS running,
       count(*) FILTER (WHERE state='completed') AS completed,
       count(*) FILTER (WHERE state='failed') AS failed FROM family.tasks`).get();
-    return snapshot(limits ? evaluate(limits, ledger, now) : null, counts, ledger.paused, !!ledger.active, now);
+    const status = limits ? evaluate(limits, ledger, now) : null;
+    return snapshot(status, counts, ledger.paused, !!(ledger.active || ledger.geminiClaim), now,
+      workerStats(db,ledger,status,now,schedule));
   });
   const response = await fetch(endpoint + "/rest/v1/token_burn_monitor?singleton=eq.true&select=singleton", {
     method: "PATCH", redirect: "error", signal: AbortSignal.timeout(15000),

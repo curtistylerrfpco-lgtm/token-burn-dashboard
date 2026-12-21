@@ -7,6 +7,8 @@
     "dev": "node scripts/local-dashboard.mjs dev",
     "live": "node scripts/local-dashboard.mjs start",
     "budget": "node --experimental-strip-types scripts/budget.mjs",
+    "gemini": "node --experimental-strip-types scripts/gemini.mjs",
+    "gemini:check": "node --experimental-strip-types scripts/check-gemini.mjs",
     "monitor:sync": "node --experimental-strip-types scripts/sync-monitor.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "build": "next build",

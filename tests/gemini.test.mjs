@@ -1,0 +1,94 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {change,family,workspace} from "../lib/genealogy/database.ts";
+import {takeNext} from "../lib/genealogy/queue.ts";
+import {approve,reserve,recheck,finish,sample,geminiSummary,monthlyLimit,reservation,promptFor} from "../lib/genealogy/gemini.ts";
+
+const now=Date.UTC(2026,10,21,16);
+const snap={checked:now,restricted:false,windows:{fiveHour:{used:93,reset:now+3600000},weekly:{used:94,reset:now+86400000}}};
+const full={...snap,windows:{fiveHour:{...snap.windows.fiveHour,used:0},weekly:{...snap.windows.weekly,used:0}}};
+function setup(t){
+  const folder=mkdtempSync(join(tmpdir(),"gemini-"));
+  t.after(()=>rmSync(folder,{recursive:true,force:true}));
+  const run=fn=>family(fn,folder);
+  const save=o=>run(db=>change(db,o));
+  save({action:"person",name:"Private Person",notes:"Private notes"});
+  save({action:"task",question:"Private question",priority:"High",person:1,fiveHour:15,weekly:3});
+  save({action:"geminiSwitch",enabled:true});
+  const queue=(excerpt=sample)=>save({action:"excerpt",task:1,source:"https://example.org/register",confirmed:true,excerpt});
+  const take=(s=snap,at=now)=>run((db,l)=>reserve(db,l,s,at));
+  return {run,save,queue,take,folder};
+}
+const reply={text:JSON.stringify({facts:["Mira Example"],uncertainty:"Birthplace missing",nextCheck:"Birth record"}),input:200,output:50,total:250};
+test("Gemini runs through allocation holds, locks out concurrent work and only creates drafts",t=>{
+  const {run,queue,take,folder,save}=setup(t);
+  queue();
+  const job=take();
+  assert.doesNotMatch(promptFor(job.excerpt),/Private|example.org/);
+  assert.match(takeNext(full,now,folder).reason,/running/);
+  assert.throws(()=>take());
+  assert.equal(run((db,l)=>finish(db,l,job.claim,reply)),"review");
+  const info=run(db=>geminiSummary(db,now));
+  assert.equal(info.tokens,250);
+  assert.equal(info.micros,185);
+  assert.deepEqual(run((_,l)=>l.balances),{});
+  assert.equal(run(workspace).evidence.length,0);
+  const task=takeNext(full,now,folder);
+  assert.equal(task.payload.unverifiedExcerpts.length,1);
+  save({action:"excerptState",id:1,state:"reviewed",summary:"Compared to original."});
+  assert.equal(run(workspace).journal.length,1);
+  assert.throws(()=>take());
+});
+test("no implicit dispatch, duplicate, private, recent or held material",t=>{
+  const {run,save,queue,take}=setup(t);
+  assert.throws(()=>run(db=>approve(db,1,"https://example.org",sample,false)));
+  for(const bad of ["no year available",sample+" living",sample+" 2021",sample+" a@b.com",sample+" https://a.test",sample+" 555-555-5555"]) assert.throws(()=>queue(bad));
+  queue();
+  assert.throws(()=>queue());
+  save({action:"state",id:1,state:"held"});
+  assert.equal(take(),undefined);
+  assert.throws(()=>queue(sample+" More."));
+  save({action:"state",id:1,state:"queued"});
+  save({action:"geminiSwitch",enabled:false});
+  assert.equal(take(),undefined);
+  assert.equal(run(workspace).gemini.jobs[0].state,"pending");
+});
+test("manual pause, staleness, reset conflict and restriction stop Gemini",t=>{
+  const {run,queue,take}=setup(t);
+  queue();
+  assert.throws(()=>take({...snap,restricted:true}));
+  assert.throws(()=>take(snap,now+60001));
+  run((_,l)=>{l.paused=true});
+  assert.throws(()=>take());
+  run((_,l)=>{l.paused=false;l.balances.weekly={reset:now+90000,charged:3,floor:3}});
+  assert.throws(()=>take());
+  run((_,l)=>{l.balances={}});
+  const job=take();
+  run((_,l)=>{l.paused=true});
+  assert.throws(()=>run((db,l)=>recheck(db,l,snap,now,job.claim)));
+});
+test("reserves before dispatch, retains unknown spend, stops on failure, resets monthly",t=>{
+  const {run,queue,take,save}=setup(t);
+  queue();
+  queue(sample+" B.");
+  const job=take();
+  assert.equal(run(db=>geminiSummary(db,now)).micros,reservation);
+  assert.throws(()=>run((db,l)=>finish(db,l,"wrong",reply)));
+  assert.equal(run((db,l)=>finish(db,l,job.claim)),"failed");
+  assert.equal(take(),undefined);
+  save({action:"excerptState",id:1,state:"reviewed",summary:"Account checked"});
+  run(db=>db.prepare("UPDATE family.extractions SET micros=? WHERE id=1").run(monthlyLimit-reservation+1));
+  assert.throws(()=>take(),/ceiling/);
+  assert.equal(run(db=>geminiSummary(db,now+31*86400000)).micros,0);
+});
+test("unsupported quotations and missing usage are never promoted",t=>{
+  const {run,queue,take}=setup(t);
+  queue();
+  const job=take();
+  assert.equal(run((db,l)=>finish(db,l,job.claim,{...reply,text:reply.text.replace("Mira","Fake")})),"failed");
+  assert.equal(run(workspace).evidence.length,0);
+  assert.equal(run(db=>geminiSummary(db,now)).micros,185);
+});

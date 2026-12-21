@@ -2,11 +2,56 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { snapshot, isStale } from "../lib/monitor/snapshot.ts";
 import { allowed, isLocalHost } from "../lib/local-access.ts";
+import { workerStats } from "../lib/monitor/worker.ts";
+import { mergeWorkerDays, normalizeRows } from "../lib/burn-data.ts";
+import { family, change } from "../lib/genealogy/database.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const now = Date.now();
 const counts = { people: 1, records: 2, queued: 3, held: 1, running: 0, completed: 0, failed: 0 };
 const w = { used: 8, charged: 1, reset: now+600000, available: 59, recovery: false };
 const status = { checked: now, windows: { fiveHour: w, weekly: w }, reason: "" };
+
+test("live exact tokens include session counts once, survive refresh and do not round",()=>{
+  const history=normalizeRows([{date:"2026-12-19",driver:"test",gemini_openclaw_tokens:412,
+    gemini_worker_tokens:300,codex_tokens:50}]);
+  const current={"2026-12-19":501,"2026-12-20":1784};
+  const rows=mergeWorkerDays(history,current);
+  assert.equal(rows[0].gemini_openclaw_tokens,613);
+  assert.equal(rows[0].total,663);
+  assert.equal(rows[1].total,1784);
+  assert.deepEqual(mergeWorkerDays(rows,current),rows);
+  assert.deepEqual(mergeWorkerDays(rows,{"2026-12-20":1100}),rows);
+});
+
+test("remote worker reports the scheduler and budget hold using aggregate fields only", t=>{
+  const folder=mkdtempSync(join(tmpdir(),"monitor-check-"));
+  t.after(()=>rmSync(folder,{recursive:true,force:true}));
+  family((db,l)=>{
+    change(db,{action:"person",name:"Private Name"});
+    change(db,{action:"task",question:"Private question",person:1,priority:"Normal",fiveHour:12,weekly:3});
+    change(db,{action:"geminiSwitch",enabled:true});
+    change(db,{action:"excerpt",task:1,confirmed:true,source:"https://example.org/private",excerpt:"Private test name in 1885"});
+    const schedule={next:now+600000,last:now-4000,failed:false,running:false,disabled:false};
+    assert.equal(workerStats(db,l,status,now,schedule).waiting,false);
+    const limited={...status,windows:{fiveHour:w,weekly:{...w,available:2}}};
+    const worker=workerStats(db,l,limited,now,schedule);
+    assert.equal(worker.pending,1);
+    assert.equal(worker.state,"Scheduled");
+    assert.equal(worker.waiting,true);
+    const view=snapshot(limited,counts,false,false,now,{...worker,notes:"Private excerpt"});
+    assert.equal(view.state,"On hold");
+    assert.equal(view.worker.next,schedule.next);
+    assert.doesNotMatch(JSON.stringify(view),/private|https:/i);
+    assert.ok(Buffer.byteLength(JSON.stringify(view))<4096);
+    assert.equal(workerStats(db,l,status,now,{...schedule,failed:true}).state,"Last check failed");
+    assert.equal(workerStats(db,l,status,now,{...schedule,running:true}).state,"Checking queue");
+    l.paused=true;
+    assert.equal(workerStats(db,l,status,now,schedule).state,"Manually paused");
+  },folder);
+});
 
 test("monitor exports only the explicit aggregate fields", () => {
   const privateValue = "private family data";

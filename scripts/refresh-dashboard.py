@@ -65,6 +65,7 @@ DRIVER_RULES = {
 def main() -> None:
     codex, driver_scores, codex_status = load_codex()
     gemini, gemini_status = load_openclaw()
+    worker_daily = gemini_status.pop("worker_daily")
     gemini_export, gemini_export_status = load_gemini_export()
     chatgpt, chatgpt_status = load_chatgpt()
     overrides = load_overrides()
@@ -82,6 +83,7 @@ def main() -> None:
                 "date": day,
                 "codex_tokens": codex_tokens,
                 "gemini_openclaw_tokens": gemini_tokens,
+                **({"gemini_worker_tokens": worker_daily[day]} if worker_daily.get(day) else {}),
                 "gemini_export_est": gemini_export_est,
                 "chatgpt_est": chatgpt_est,
                 "total": codex_tokens + gemini_tokens + gemini_export_est + chatgpt_est,
@@ -183,11 +185,30 @@ def load_openclaw() -> tuple[Counter[str], dict[str, Any]]:
                 models[model] += int(tokens)
                 records += 1
 
+    # Raw SDK calls have no OpenClaw session transcript. Read usage columns only.
+    worker_daily: Counter[str] = Counter()
+    private_db = HOME / ".token-burn-dashboard" / "genealogy.sqlite"
+    if private_db.is_file():
+        connection = sqlite3.connect(private_db.as_uri() + "?mode=ro", uri=True)
+        try:
+            if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='extractions'").fetchone():
+                for started, model, tokens in connection.execute(
+                    "SELECT started, model, input + output FROM extractions WHERE input IS NOT NULL AND output IS NOT NULL"
+                ):
+                    day = dt.datetime.fromtimestamp(started / 1000, TIMEZONE).date().isoformat()
+                    worker_daily[day] += tokens
+                    totals[day] += tokens
+                    models[model] += tokens
+                    records += 1
+        finally:
+            connection.close()
+
     return totals, {
         "fidelity": "exact",
         "status": "loaded" if records else "missing",
         "records": records,
         "models": dict(models),
+        "worker_daily": dict(worker_daily),
     }
 
 

@@ -20,7 +20,7 @@ The dashboard labels its sources so measured and estimated values are not presen
 | Source | Fidelity | Method |
 | --- | --- | --- |
 | Codex | Exact | Reads token totals from the local Codex thread database and assigns them to each thread's last-updated day. |
-| Gemini/OpenClaw | Exact | Aggregates `totalTokens` from local OpenClaw session records. |
+| Gemini/OpenClaw | Exact when metered | Combines session token totals and usage returned by the separate OpenClaw excerpt worker. |
 | Gemini export | Estimated | Reads visible conversation text from a private Google Takeout ZIP and estimates tokens at approximately four characters per token. |
 | ChatGPT | Estimated | Reads a ChatGPT data export and estimates tokens from message text length at approximately four characters per token. |
 
@@ -122,7 +122,7 @@ Adding or editing records works without an allowance reading. Queuing a question
 
 ### Dispatch and recovery
 
-The **Next eligible** indicator uses the displayed allowance. At dispatch, the controller reads both windows again and takes the first fitting task in high, normal, low priority order, oldest first within each priority. Generic jobs and queue jobs share one reservation. A smaller task can run when a larger one would encroach on the reserve. No schedule or external research provider is enabled.
+The **Next eligible** indicator uses the displayed allowance. At dispatch, the controller reads both windows again and takes the first fitting task in high, normal, low priority order, oldest first within each priority. Generic jobs and queue jobs share one reservation. A smaller task can run when a larger one would encroach on the reserve. The optional excerpt worker uses the same exclusion lock.
 
 To process one question with a trusted foreground worker, use the following command with the worker's actual path.
 
@@ -133,6 +133,24 @@ pnpm budget next --wait -- node path/to/worker.mjs
 An empty queue exits successfully. Omit `--wait` to return code 75 when blocked. The worker receives one JSON object on standard input containing `taskId`, `question`, `estimate`, `subject` (including notes), the subject's `evidence`, directly linked `relatives` and up to ten recent `history` entries. Only use a worker trusted with these records. The browser cannot specify or run a command.
 
 The worker must exit with code zero and write one JSON object to standard output, for example `{"summary":"No matching entry in the searched index. Check the adjacent parish."}`. Include sources and unsuccessful searches in the summary. The summary limit is 16,000 characters. Invalid output or a nonzero exit marks the task failed. The controller records the result before checking closing usage. Use the recovery command above after an interruption. A stored result survives recovery. Missing results are marked failed for manual review.
+
+### OpenClaw and Gemini excerpts
+
+Use **Search a public archive** for automatic collection. Choose an existing queued question, enter only a deceased person's public given name and surname, and specify up to ten consecutive years from 1800 through 1905. The local scheduler searches [Open Archives](https://www.openarchieven.nl/api/docs/records/search.php?lang=en) for Dutch births or the [Nova Scotia Archives](https://archives.novascotia.ca/vital-statistics/) for births, marriages and deaths in Victoria and Cape Breton counties. The archive receives the historical search fields. The worker does not send the question, notes or family tree.
+
+Each check processes one pending excerpt first, otherwise one search and at most one resulting extraction. It reads one results page, retaining up to three candidate records per search. Search hit totals can include unrelated people. The Dutch adapter checks the child and parent roles against the detailed record. The Nova Scotia adapter uses only names, dates and places in the index. The worker skips known source URLs and duplicate excerpts. The worker sends eligible structured text to Gemini, never raw pages, scans or arbitrary links. A search with no accepted hits does not prove absence. Review the original images before using a draft as evidence.
+
+The archive history shows searches and accepted excerpt counts. Cancel a pending search before it runs, or cancel remaining excerpts separately after a completed search. A failed archive lookup closes without resubmission. The worker never generates new search terms on its own. After it drains its approved queue, it waits for more input without calling a model.
+
+In the local dashboard, open **Genealogy research → Open workspace → OpenClaw · Gemini**. Choose a queued question and paste a short, public historical transcription through 1905. Review every word for living people, contact details or other private information before approving. The year and contact checks only catch common mistakes. Only the normalized excerpt and fixed extraction instructions go to Google. The source URL, task, notes, credentials and drafts stay out of hosted dashboard data.
+
+The worker starts disabled on a new database. It uses the installed Windows OpenClaw SDK and the local `google:default` API key profile. Run `pnpm gemini:check` to test the installed SDK against a local simulated service. Install the hidden scheduler with `.\scripts\install-gemini.ps1` and enable Gemini from the workspace. The task checks for one approved excerpt every ten minutes while signed in. Empty queues make no model calls. Use `pnpm gemini status` to check totals, `pnpm gemini disable` to stop new calls, or `pnpm gemini tick` to run a single check.
+
+The Gemini worker can run during a Codex allocation hold. Both windows must be fresh, the account unrestricted and the shared worker lock free. Manual pause prevents new calls. Each call reserves $0.01 against a $5 monthly UTC estimate before credits. The rate card in `lib/genealogy/gemini.ts` uses [Gemini 3.5 Flash-Lite standard text pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite) at $0.30 per million input tokens and $2.50 per million output tokens including thinking. Recheck rates before changing model or SDK. The local estimate excludes other apps, taxes and Google billing adjustments. The dashboard never buys credits or enables auto-reload.
+
+Only exact quotations from the excerpt pass validation. All model output, including follow-up suggestions, is untrusted. A task's `unverifiedExcerpts` are drafts. Compare each draft with the linked source before saving evidence separately. Reviewing an excerpt writes a journal note and leaves the parent question open. Cancel pending excerpts from the panel. Held parent questions cannot dispatch.
+
+An unmetered response retains the full reservation. Failed calls stop further Gemini dispatch until acknowledged. After an interruption, verify the scheduled worker is stopped, then use `pnpm gemini recover` after ten minutes and review the failure locally. Recovery never resends text. A normal dashboard data refresh counts metered calls in daily totals, while the private panel reads the SQLite meter directly.
 
 ### Storage and privacy
 

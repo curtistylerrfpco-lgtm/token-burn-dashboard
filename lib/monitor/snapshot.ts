@@ -1,4 +1,5 @@
 import type { Status } from "../budget/policy.ts";
+import type { workerStats } from "./worker.ts";
 
 export type Counts = {
   people: number; records: number; queued: number; held: number;
@@ -7,7 +8,8 @@ export type Counts = {
 
 // Construct a new object field by field. Never serialize the ledger, a job, a
 // database row, diagnostics, or any strings from family records.
-export function snapshot(status: Status | null, counts: Counts, paused: boolean, active: boolean, now: number) {
+export function snapshot(status: Status | null, counts: Counts, paused: boolean, active: boolean, now: number,
+  worker?: ReturnType<typeof workerStats>) {
   function window(w: Status["windows"]["fiveHour"]) {
     return { used: w.used, reset: w.reset, charged: w.charged, available: w.available, recovery: w.recovery };
   }
@@ -15,7 +17,14 @@ export function snapshot(status: Status | null, counts: Counts, paused: boolean,
     status.windows.fiveHour.reset > now && status.windows.weekly.reset > now;
   return {
     version: 1 as const, synced: now,
-    state: paused ? "Paused" : active ? "Occupied" : !valid ? "No reading" : status.reason ? "On hold" : "Ready",
+    state: paused ? "Paused" : active ? "Occupied" : !valid ? "No reading" : status.reason || worker?.waiting ? "On hold" : "Ready",
+    worker: worker && {
+      state: worker.state, last:worker.last, next:worker.next,
+      daily:Object.fromEntries(Object.entries(worker.daily).filter(([d,v])=>/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isSafeInteger(v))),
+      searches:worker.searches, completed:worker.completed, failed:worker.failed,
+      pending:worker.pending, drafts:worker.drafts, tokens:worker.tokens,
+      micros:worker.micros, limit:worker.limit, waiting:worker.waiting,
+    },
     windows: valid ? { fiveHour: window(status.windows.fiveHour), weekly: window(status.windows.weekly) } : null,
     counts: {
       people: counts.people, records: counts.records, queued: counts.queued, held: counts.held,

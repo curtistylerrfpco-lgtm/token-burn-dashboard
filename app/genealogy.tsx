@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { blockedBy, type Status } from "../lib/budget/policy";
+import GeminiPanel from "./gemini-panel";
 import { confidence, kinds, priorities, relationship, type Workspace, type Task, type Person, type Evidence } from "../lib/genealogy/model";
 
 const tabs = ["Queue", "People", "Evidence", "Journal"] as const;
@@ -84,8 +85,9 @@ function Research({ status }: { status?: Status }) {
         throw Error(problem?.error || "Save unconfirmed. Refresh before trying again.");
       }
       setData(await response.json());
-      if (payload.action !== "state") select(tab);
+      if (payload.action !== "state" && !["excerpt","excerptState","geminiSwitch","archiveSearch","cancelSearch"].includes(String(payload.action))) select(tab);
       setMessage(payload.action === "task" ? "Question saved to the local queue." : "Saved locally.");
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save unconfirmed.");
     } finally { setBusy(false); }
@@ -119,6 +121,9 @@ function Research({ status }: { status?: Status }) {
     <button onClick={() => select(tab, item.id)}>Edit</button>;
 
   return <>
+    <GeminiPanel data={data} busy={busy || offline} status={status} save={save}/>
+    {message && <p className="limit" role="status">{message}</p>}
+    {error && <p className="limit" role="alert">{error}</p>}
     <div className="researchNav">
       <div className="researchTabs">{tabs.map(item =>
         <button key={item} aria-pressed={item === tab} onClick={() => select(item)}>{item} <span>{counts[item]}</span></button>)}</div>
@@ -163,8 +168,6 @@ function Research({ status }: { status?: Status }) {
             {edit && <button type="button" onClick={() => select(tab)}>Cancel edit</button>}
           </div>
         </>}
-        {message && <p role="status">{message}</p>}
-        {error && <p role="alert">{error}</p>}
       </form>
       <div className="researchList">
         <input type="search" aria-label="Filter records" placeholder={"Search " + tab.toLowerCase()} value={filter} onChange={e => setFilter(e.target.value)}/>

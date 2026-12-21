@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { transact } from "../budget/store.ts";
+import { approve, geminiSchema, geminiSummary } from "./gemini.ts";
+import { addSearch } from "./archives.ts";
 import { checkEstimate, type Ledger } from "../budget/policy.ts";
 import { confidence, kinds, priorities, relationship, type Workspace } from "./model.ts";
 
@@ -42,6 +44,7 @@ export function family<T>(fn: (db: DatabaseSync, ledger: Ledger) => T, folder?: 
     const version = db.prepare("PRAGMA family.user_version").get()?.user_version;
     if (version === 0) db.exec(schema);
     else if (version !== 1) throw Error("Unsupported genealogy schema");
+    db.exec(geminiSchema);
     return fn(db, ledger);
   }, folder, true);
 }
@@ -53,6 +56,7 @@ export const order = " ORDER BY CASE priority WHEN 'High' THEN 1 WHEN 'Normal' T
 
 export function workspace(db: DatabaseSync): Workspace {
   return {
+    gemini: geminiSummary(db),
     people: db.prepare("SELECT * FROM family.people ORDER BY name COLLATE NOCASE,id").all(),
     evidence: db.prepare(facts + " ORDER BY e.id DESC").all(),
     tasks: db.prepare(queue + order).all(),
@@ -83,6 +87,40 @@ export function change(db: DatabaseSync, input: Record<string, unknown>) {
     return id;
   };
   const action = field("action", true);
+  if (action==="archiveSearch") {
+    try { addSearch(db,input); }
+    catch (error) { throw new InputError(error instanceof Error ? error.message : "Check search."); }
+    return;
+  }
+  if (action==="cancelSearch") {
+    requireValue(db.prepare("UPDATE family.archive_searches SET state='cancelled' WHERE id=? AND state='pending'")
+      .run(number("id")).changes,"Search is no longer pending.");
+    return;
+  }
+  if (action === "geminiSwitch") {
+    requireValue(typeof input.enabled === "boolean", "Choose whether to run Gemini.");
+    db.prepare("UPDATE family.gemini_settings SET enabled=?").run(Number(input.enabled));
+    return;
+  }
+  if (action === "excerpt") {
+    try { approve(db,number("task"),field("source",true,1000),field("excerpt",true),input.confirmed === true); }
+    catch (error) { throw new InputError(error instanceof Error ? error.message : "Check excerpt."); }
+    return;
+  }
+  if (action === "excerptState") {
+    const id = number("id");
+    const state = field("state");
+    const job = db.prepare("SELECT task,state FROM family.extractions WHERE id=?").get(id);
+    requireValue(job && ((job.state==="pending" && state==="cancelled") ||
+      (["review","failed"].includes(String(job.state)) && state==="reviewed")), "Refresh the Gemini queue.");
+    if (state==="reviewed" && job.task) {
+      db.prepare(`INSERT INTO family.journal(person,task,question,summary,outcome,created)
+        SELECT person,id,question,?,'Note',? FROM family.tasks WHERE id=?`)
+        .run("Gemini excerpt #" + id + ". " + field("summary",true), Date.now(), job.task);
+    }
+    db.prepare("UPDATE family.extractions SET state=? WHERE id=?").run(state,id);
+    return;
+  }
   if (action === "person") {
     const name = field("name", true, 180);
     const notes = field("notes");
@@ -98,6 +136,10 @@ export function change(db: DatabaseSync, input: Record<string, unknown>) {
       current === "held" ? ["queued","cancelled"] :
       ["completed","failed","cancelled"].includes(String(current)) ? ["queued"] : [];
     requireValue(allowed.includes(state), "Task changed or unavailable. Refresh the queue.");
+    requireValue(!db.prepare("SELECT 1 FROM family.extractions WHERE task=? AND state='running'").get(id),
+      "An excerpt for this question is running.");
+    requireValue(!db.prepare("SELECT 1 FROM family.archive_searches WHERE task=? AND state='running'").get(id),
+      "A search for this question is running.");
     db.prepare("UPDATE family.tasks SET state=? WHERE id=?").run(state, id);
     return;
   }
@@ -143,6 +185,10 @@ export function change(db: DatabaseSync, input: Record<string, unknown>) {
   requireValue(!dup, "That question already exists. Check task #" + dup?.id + " in the queue or history.");
   const values = [person, question, normalized, priority, estimate.fiveHour, estimate.weekly];
   if (id) {
+    requireValue(!db.prepare("SELECT 1 FROM family.archive_searches WHERE task=? AND state IN ('pending','running')").get(id),
+      "Resolve this question's archive searches first.");
+    requireValue(!db.prepare("SELECT 1 FROM family.extractions WHERE task=? AND state IN ('pending','running','review')").get(id),
+      "Resolve this question's Gemini excerpts first.");
     requireValue(db.prepare(`UPDATE family.tasks SET person=?,question=?,normalized=?,priority=?,fiveHour=?,weekly=?
       WHERE id=? AND state IN ('queued','held') AND NOT EXISTS (SELECT 1 FROM family.journal WHERE task=? AND person<>?)`)
       .run(...values, id, id, person).changes, "Only pending tasks can change. Keep the same person after a run.");

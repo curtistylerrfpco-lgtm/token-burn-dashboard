@@ -58,6 +58,19 @@
 .records article { margin-top: 14px; border-top: 1px solid var(--line); padding: 14px 0 0; }
 .records small { color: var(--soft); }
 .records button { margin-top: 8px; font-size: 13px; }
+.gemini { border-top: 1px solid var(--line); }
+.gemini summary { cursor: pointer; padding: 16px 22px; font-weight: 600; line-height: 1.7; }
+.gemini summary span { color: var(--soft); margin-inline: 14px; font-size: 14px; font-weight: 400; }
+.gemini summary strong { color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gemini progress { width: 100%; accent-color: var(--accent); }
+.gemini form { margin-top: 16px; }
+.gemini .archiveHistory { max-height: 340px; margin-bottom: 22px; }
+.gemini a { color: var(--accent); }
+.gemini .estimates { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.gemini pre { white-space: pre-wrap; font: inherit; background: var(--bg); padding: 12px; border-radius: 6px; }
+.gemini .researchList, .gemini .researchBody > div { min-width: 0; overflow-wrap: anywhere; }
+.gemini .confirm { grid-template-columns: auto 1fr; align-items: start; font-size: 13px; }
+.gemini .confirm input { width: 16px; height: 16px; }
 @media (max-width: 720px) {
   .researchBody { grid-template-columns: minmax(0,1fr); }
   .researchNav, .researchBody { padding: 16px; }
