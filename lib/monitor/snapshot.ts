@@ -6,6 +6,21 @@ export type Counts = {
   running: number; completed: number; failed: number;
 };
 
+// Only a rounded summary goes to the owner-only monitor. No individual jobs or raw balances.
+function creditSummary(c: Status["credits"]) {
+  if (!c) return;
+  const amounts = [c.balance, c.initial, c.genealogy, c.projects, c.reserve, c.margin,
+    c.charged, c.pending, c.available, c.perJob];
+  if (!amounts.every(n => typeof n === "number" && Number.isFinite(n) && n >= 0)) return;
+  const round = (n: number) => Number(n.toFixed(2));
+  return {
+    enabled: c.enabled === true, fallback: c.fallback === true,
+    balance: round(c.balance!), available: round(c.available), initial: round(c.initial),
+    genealogy: round(c.genealogy), projects: round(c.projects), reserve: round(c.reserve),
+    margin: round(c.margin), charged: round(c.charged), pending: round(c.pending), perJob: round(c.perJob),
+  };
+}
+
 // Construct a new object field by field. Never serialize the ledger, a job, a
 // database row, diagnostics, or any strings from family records.
 export function snapshot(status: Status | null, counts: Counts, paused: boolean, active: boolean, now: number,
@@ -17,6 +32,7 @@ export function snapshot(status: Status | null, counts: Counts, paused: boolean,
     status.windows.fiveHour.reset > now && status.windows.weekly.reset > now;
   return {
     version: 1 as const, synced: now,
+    credits: valid ? creditSummary(status.credits) : undefined,
     state: paused ? "Paused" : active ? "Occupied" : !valid ? "No reading" : status.reason || worker?.waiting ? "On hold" : "Ready",
     worker: worker && {
       state: worker.state, last:worker.last, next:worker.next,

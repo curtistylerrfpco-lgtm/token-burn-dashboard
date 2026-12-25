@@ -1,6 +1,6 @@
 "use client";
 
-import type { Status } from "../lib/budget/policy";
+import { isBudgetHold, type Status } from "../lib/budget/policy";
 import type { Workspace } from "../lib/genealogy/model";
 
 const dollars = (micros:number) => "$" + (micros / 1_000_000).toFixed(6);
@@ -19,7 +19,7 @@ export default function GeminiPanel({data, busy, status, save}:{
   const questions=queued.map(t=><option key={t.id} value={t.id}>#{t.id} · {t.question.slice(0,62)}</option>);
   const label=!enabled ? "Off" : issue ? "Check failed call" : running ? "Processing" :
     !status ? "Waiting for limits" : status.paused ? "Paused" : status.active ? "Worker busy" :
-    status.reason && !["Five-hour budget exhausted","Weekly budget exhausted"].includes(status.reason) ? status.reason :
+    status.reason && !isBudgetHold(status.reason) ? status.reason :
     micros+10000>limit ? "Monthly limit" : pending.length || waiting ? "Waiting for worker" : "Idle";
   return <details className="gemini">
     <summary>OpenClaw · Gemini <span>{label} · {waiting} searches queued · {pending.length} excerpts pending · {review.length} to review</span>

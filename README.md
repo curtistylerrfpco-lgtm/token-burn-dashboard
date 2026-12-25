@@ -88,6 +88,14 @@ The large number is the percentage left on the whole account. The genealogy budg
 
 After five minutes without another settlement, a fresh check while idle can reduce each window's running estimate and usage floor to the account total plus one rounding point. Each counter must have advanced since its baseline and be at least as high as its last observed peak. Pauses, restrictions, active jobs, inconsistent resets and stale readings prevent adjustments. Late increases in account usage still reduce available room. An expired window needs a fresh reading with a new reset time. A job crossing a reset counts against the new window.
 
+### Purchased credits on this device
+
+Use `pnpm budget credits-enable` to opt in with a verified positive Codex balance. Use `pnpm budget credits-disable` to stop new paid jobs. Neither command buys credits or changes billing. The initial balance stays fixed across restarts, resets, re-enabling and deposits. The 65/15/20 split and five-point margin leave at most 60% for queue work. The controller also protects the last 40% of the original balance against new genealogy jobs. Other activity on this account can reduce that headroom.
+
+Only an explicit plan limit with a 100% window, a verified balance and no spending stop qualifies. A local budget hold alone never triggers paid work. Any unexhausted window must still fit. Only queued jobs of at most 15 five-hour and 3 weekly points qualify. Each job reserves 20 credits and records the larger of that estimate and the observed balance drop, including on failure. Paid jobs charge only observed changes to included windows. A missing closing balance leaves the job locked for recovery. The local budget database stores the credit audit in millionths. The signed-in dashboard shows the account balance and available genealogy credits. Expand Details for starting allocations, estimated use and work in progress. Only rounded totals sync to the owner-only monitor. Individual job charges stay on this PC.
+
+These checks apply between jobs. They cannot impose a provider spending limit, start an inactive agent, or distinguish other account activity during a job. Check `pnpm budget status` for the current estimate.
+
 ### Running a controlled job
 
 The controller works without an open browser. It only governs commands passed to it. It does not intercept regular chats, schedule research, or interrupt a running job. Use short foreground commands that finish their own work before exiting. Estimates are admission checks and a job can overrun them.

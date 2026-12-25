@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { evaluate, type Ledger, type Snapshot } from "../budget/policy.ts";
+import { evaluate, isBudgetHold, type Ledger, type Snapshot } from "../budget/policy.ts";
 import type { ArchiveSearch, Extraction, GeminiSummary } from "./model.ts";
 
 export const modelId = "gemini-3.5-flash-lite";
@@ -78,7 +78,7 @@ export function nextExtraction(db: DatabaseSync) {
 export function checkGemini(ledger: Ledger, snap: Snapshot, now: number) {
   // Only allocation holds can be bypassed. No Codex work is performed here.
   const {reason} = evaluate(snap, structuredClone(ledger), now);
-  if (reason && !["Five-hour budget exhausted","Weekly budget exhausted"].includes(reason)) throw Error(reason);
+  if (reason && !isBudgetHold(reason)) throw Error(reason);
   if (month(now) !== month(now+180_000)) throw Error("Waiting for the next UTC month");
 }
 export function reserve(db: DatabaseSync, ledger: Ledger, snap: Snapshot, now: number) {

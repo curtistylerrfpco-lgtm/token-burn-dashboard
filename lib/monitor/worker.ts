@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Ledger, Status } from "../budget/policy.ts";
+import { blockedBy, isBudgetHold, type Ledger, type Status } from "../budget/policy.ts";
 import { monthlyLimit, reservation } from "../genealogy/gemini.ts";
 
 const localDate=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"});
@@ -50,12 +50,11 @@ export function workerStats(db:DatabaseSync, ledger:Ledger, status:Status|null, 
     schedule?.running ? "Checking queue" : failed ? failure :
     !schedule ? "Schedule unavailable" : !jobs.pending && !searches.pending ? "Idle" :
     ledger.active ? "Waiting for Codex" :
-    !status || status.reason && !["Weekly budget exhausted","Five-hour budget exhausted"].includes(status.reason)
+    !status || status.reason && !isBudgetHold(status.reason)
       ? "Waiting for fresh limits" :
     jobs.micros+reservation>monthlyLimit ? "Monthly limit" : "Scheduled";
-  const fits = status && !status.reason && !!db.prepare(`SELECT 1 FROM family.tasks
-    WHERE state='queued' AND fiveHour<=? AND weekly<=? LIMIT 1`)
-    .get(status.windows.fiveHour.available,status.windows.weekly.available);
+  const fits = status && !status.reason && db.prepare("SELECT fiveHour,weekly FROM family.tasks WHERE state='queued'")
+    .all().some(t => !blockedBy(status, { fiveHour:Number(t.fiveHour), weekly:Number(t.weekly) }));
   return { state, last, next:schedule?.next??0, daily:workerDays(db,now), searches:searches.pending, completed:searches.done,
     failed:searches.failed, pending:jobs.pending, drafts:jobs.drafts, tokens:jobs.tokens, micros:jobs.micros,
     limit:monthlyLimit, waiting:!!status && !status.reason && !fits &&

@@ -3,7 +3,7 @@ import "./codex-path.mjs";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readLimits } from "../lib/budget/codex.ts";
-import { admit, checkEstimate, evaluate, settle } from "../lib/budget/policy.ts";
+import { admit, checkEstimate, enableCredits, evaluate, settle } from "../lib/budget/policy.ts";
 import { transact } from "../lib/budget/store.ts";
 import { finishTask, recordResult, takeNext } from "../lib/genealogy/queue.ts";
 
@@ -75,9 +75,17 @@ async function main() {
     console.log(action === "pause" ? "New jobs paused." : "Automatic checks enabled.");
     return 0;
   }
-  if (action === "status") {
+  if (action === "credits-disable") {
+    transact(ledger => { if (ledger.pool) ledger.pool.enabled = false; });
+    console.log("Purchased credits disabled for new jobs.");
+    return 0;
+  }
+  if (action === "status" || action === "credits-enable") {
     const snapshot = await readLimits();
-    console.log(JSON.stringify(transact(ledger => evaluate(snapshot, ledger, Date.now())), null, 2));
+    console.log(JSON.stringify(transact(ledger => {
+      if (action === "credits-enable") enableCredits(snapshot, ledger, Date.now());
+      return evaluate(snapshot, ledger, Date.now());
+    }), null, 2));
     return 0;
   }
   if (action === "recover" && args[0] === "--job-ended") {
@@ -94,7 +102,7 @@ async function main() {
   if (action === "next" && command.length && (args[0] === "--" || (args[0] === "--wait" && args[1] === "--")))
     return dispatch(command, args[0] === "--wait");
   if (action !== "run" || !args.includes("--") || !command.length || flags.some(f => f !== "--wait")) {
-    throw Error("Use status | pause | resume | recover --job-ended | next [--wait] -- PROGRAM [ARGS...] | run FIVE_HOUR_POINTS WEEKLY_POINTS [--wait] -- PROGRAM [ARGS...]");
+    throw Error("Use status | pause | resume | credits-enable | credits-disable | recover --job-ended | next [--wait] -- PROGRAM [ARGS...] | run FIVE_HOUR_POINTS WEEKLY_POINTS [--wait] -- PROGRAM [ARGS...]");
   }
   const estimate = { fiveHour: Number(fiveHour), weekly: Number(weekly) };
   checkEstimate(estimate);

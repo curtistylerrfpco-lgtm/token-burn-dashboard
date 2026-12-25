@@ -52,6 +52,12 @@ export function sumSource(rows: BurnRow[], key: SourceKey) {
   return rows.reduce((sum, row) => sum + row[key], 0);
 }
 
+export function openClawSplit(rows: BurnRow[]) {
+  const total = sumSource(rows, "gemini_openclaw_tokens");
+  const worker = rows.reduce((sum, row) => sum + (row.gemini_worker_tokens ?? 0), 0);
+  return { total, worker, sessions: total - worker };
+}
+
 // Each fresh meter value already includes the calls counted by the last export.
 export function mergeWorkerDays(history: BurnRow[], daily: Record<string,number> = {}) {
   const byDate = new Map(history.map(row=>[row.date,row]));

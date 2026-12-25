@@ -84,8 +84,9 @@ export default function Allowance({onMeter}:{onMeter:(daily:Record<string,number
     keys.every(k => data.windows[k].reset > now);
   const status = fresh ? data : undefined;
   const recovery = status && keys.some(k => status.windows[k].recovery);
+  const credits = status?.credits;
   const state = !status ? "Checking" : status.paused ? "Paused" : status.active ? "Occupied" :
-    status.reason ? "On hold" : recovery ? "Recovery" : "Ready";
+    status.reason ? "On hold" : credits?.fallback ? "Credits" : recovery ? "Recovery" : "Ready";
 
   return (
     <>
@@ -134,10 +135,25 @@ export default function Allowance({onMeter}:{onMeter:(daily:Record<string,number
             <span><b>{policy.projects}%</b>Other projects</span>
             <span><b>{policy.reserve}%</b>Reserve</span>
           </div>
-          <p>{status.reason || (recovery ? "Unused project capacity is available only in windows resetting within 30 minutes." :
+          <p>{status.reason || (credits?.fallback ? "Purchased credits cover exhausted windows. Other limits still apply." :
+            recovery ? "Unused project capacity is available only in windows resetting within 30 minutes." :
             "Jobs must fit both windows. After five minutes, fresh readings can reduce estimates. Unused project points open in the last 30 minutes.")}</p>
         </div>
       </div> : <p className="limit" role="status">{error || "Checking both allowance windows…"}</p>}
+      {credits && <div className="limit">
+        <div className="limitTitle">
+          <h3>Purchased Codex credits</h3>
+          <span>{credits.balance?.toFixed(2) ?? "Unknown"} on account</span>
+        </div>
+        <div className="budgetLine">Available for genealogy <b>{credits.available.toFixed(2)} credits</b></div>
+        <div className="budgetLine">Estimated use · In progress <b>{credits.charged.toFixed(2)} · {credits.pending.toFixed(2)}</b></div>
+        <div className="shares">
+          <span><b>{credits.genealogy.toFixed(2)}</b>Genealogy</span>
+          <span><b>{credits.projects.toFixed(2)}</b>Other projects</span>
+          <span><b>{credits.reserve.toFixed(2)}</b>Reserve</span>
+        </div>
+        <p className="reset">{credits.enabled ? `Includes a ${credits.margin.toFixed(2)} credit safety margin. Each paid job reserves ${credits.perJob} credits.` : "Credit use disabled."} No automatic purchases.</p>
+      </div>}
       <div className="controlFoot">
         <span>Includes a {policy.margin}-point safety margin. Pausing lets the current job finish.</span>
         {status && <span>Checked {new Date(status.checked).toLocaleTimeString()} · Updates every 30s</span>}

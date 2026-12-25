@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { snapshot, isStale } from "../lib/monitor/snapshot.ts";
 import { allowed, isLocalHost } from "../lib/local-access.ts";
 import { workerStats } from "../lib/monitor/worker.ts";
-import { mergeWorkerDays, normalizeRows } from "../lib/burn-data.ts";
+import { mergeWorkerDays, normalizeRows, openClawSplit } from "../lib/burn-data.ts";
+import { getWindowRows } from "../lib/date-windows.ts";
+import { weeklyTotals } from "../lib/token-math.ts";
 import { family, change } from "../lib/genealogy/database.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,6 +28,18 @@ test("live exact tokens include session counts once, survive refresh and do not 
   assert.deepEqual(mergeWorkerDays(rows,{"2026-12-20":1100}),rows);
 });
 
+test("session and worker counts reconcile over different date ranges and weekly boundaries",()=>{
+  const saved = normalizeRows([
+    {date:"2026-03-31",driver:"test",gemini_openclaw_tokens:254992},
+    {date:"2026-05-20",driver:"test",gemini_openclaw_tokens:115733},
+    {date:"2026-12-21",driver:"test",gemini_openclaw_tokens:1784,gemini_worker_tokens:1784},
+  ]);
+  const rows = mergeWorkerDays(saved,{"2026-12-21":31048,"2026-12-22":12758,"2026-12-23":146179});
+  assert.deepEqual(openClawSplit(rows),{sessions:370725,worker:189985,total:560710});
+  assert.deepEqual(openClawSplit(getWindowRows(rows,"180")),{sessions:0,worker:189985,total:189985});
+  assert.deepEqual(weeklyTotals(rows).at(-1),{week:"2026-12-21",total:189985});
+  assert.equal(weeklyTotals(rows).reduce((sum,w)=>sum+w.total,0),560710);
+});
 test("remote worker reports the scheduler and budget hold using aggregate fields only", t=>{
   const folder=mkdtempSync(join(tmpdir(),"monitor-check-"));
   t.after(()=>rmSync(folder,{recursive:true,force:true}));

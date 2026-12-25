@@ -1,6 +1,17 @@
 import { execFileSync } from "node:child_process";
-import { dirname, join } from "node:path";
-import { existsSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+
+// Keep temporary work for the local server, scheduled workers and their
+// children in private storage. Leave system-wide Windows settings alone.
+const pointer = join(homedir(), ".token-burn-dashboard", "storage-root.txt");
+if (existsSync(pointer)) {
+  const root = readFileSync(pointer, "utf8").trim();
+  const working = join(root, "Working");
+  if (!isAbsolute(root) || !statSync(working).isDirectory()) throw Error("Private working folder unavailable");
+  for (const name of ["TMPDIR", "TEMP", "TMP"]) process.env[name] = working;
+}
 
 // Normal Windows terminals may not inherit the desktop app's executable path.
 if (process.platform === "win32") {

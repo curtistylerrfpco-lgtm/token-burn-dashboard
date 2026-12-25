@@ -1,10 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { admit, emptyLedger, evaluate, parseLimits, settle } from "../lib/budget/policy.ts";
-import { transact } from "../lib/budget/store.ts";
+import { databaseFolder, transact } from "../lib/budget/store.ts";
+
+test("configured private storage requires both databases and fails closed if the drive is missing",t=>{
+  const profile=mkdtempSync(join(tmpdir(),"storage-test-"));
+  t.after(()=>rmSync(profile,{recursive:true,force:true}));
+  assert.equal(databaseFolder(profile),profile);
+  const pointer=join(profile,"storage-root.txt");
+  writeFileSync(pointer,"relative");
+  assert.throws(()=>databaseFolder(profile));
+  const root=join(profile,"Family Records");
+  writeFileSync(pointer,"\uFEFF"+root+"\r\n");
+  assert.throws(()=>databaseFolder(profile));
+  const folder=join(root,"Dashboard");
+  mkdirSync(folder,{recursive:true});
+  transact(()=>{},folder);
+  assert.throws(()=>databaseFolder(profile));
+  transact((_,db)=>db.exec("CREATE TABLE family.example (id INTEGER)"),folder,true);
+  assert.equal(databaseFolder(profile),folder);
+  rmSync(join(folder,"budget.sqlite"));
+  assert.throws(()=>databaseFolder(profile));
+});
 
 const now = 1800000000000;
 const minute = 60_000;

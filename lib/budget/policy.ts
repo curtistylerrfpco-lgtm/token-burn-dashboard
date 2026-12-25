@@ -7,14 +7,19 @@ export const keys = ["fiveHour", "weekly"] as const;
 export type Key = typeof keys[number];
 export type Pair<T> = Record<Key, T>;
 export type Reading = { used: number; reset: number };
-export type Snapshot = { checked: number; windows: Pair<Reading>; restricted: boolean };
+// Credits use integer millionths internally. They have no fixed conversion to window points.
+export const units = 1_000_000;
+const reservation = 20 * units;
+export type Snapshot = { checked: number; windows: Pair<Reading>; restricted: boolean;
+  creditUnits?: number; planExhausted?: boolean };
 export type Balance = {
   reset: number; charged: number; floor: number;
   // Optional so existing SQLite ledgers can be reconciled in place.
   baseline?: number; peak?: number;
 };
-export type Claim = { id: string; before: Snapshot; estimate: Pair<number> };
-export type Ledger = { paused: boolean; active: Claim | null; geminiClaim?: string; balances: Partial<Pair<Balance>>; settled: number };
+export type Claim = { id: string; before: Snapshot; estimate: Pair<number>; reserved?: number };
+type Pool = { enabled: boolean; initial: number; charged: number; started: number };
+export type Ledger = { paused: boolean; active: Claim | null; geminiClaim?: string; balances: Partial<Pair<Balance>>; settled: number; pool?: Pool };
 
 export function emptyLedger(): Ledger {
   return { paused: false, active: null, balances: {}, settled: 0 };
@@ -29,6 +34,7 @@ const durations = { fiveHour: 300, weekly: 10080 };
 export function parseLimits(value: unknown, checked: number): Snapshot {
   const limits = value as {
     limitId: string; planType: string; rateLimitReachedType?: string; spendControlReached?: boolean;
+    credits?: { hasCredits: boolean; unlimited: boolean; balance: string };
     primary: { windowDurationMins: number; resetsAt: number; usedPercent: number };
     secondary: typeof limits.primary;
   };
@@ -42,7 +48,47 @@ export function parseLimits(value: unknown, checked: number): Snapshot {
     }
     return { used: source.usedPercent, reset: source.resetsAt * 1000 };
   });
-  return { checked, windows, restricted: Boolean(limits.spendControlReached || limits.rateLimitReachedType) };
+  const credits = limits.credits;
+  const result: Snapshot = { checked, windows, restricted: Boolean(limits.spendControlReached || limits.rateLimitReachedType) };
+  if (credits && credits.unlimited === false && typeof credits.balance === "string" &&
+      /^\d{1,7}(?:\.\d{1,16})?$/.test(credits.balance)) {
+    const [whole, fraction = ""] = credits.balance.split(".");
+    const amount = Number(whole) * units + Number(fraction.padEnd(6, "0").slice(0, 6));
+    if (credits.hasCredits === (amount > 0)) result.creditUnits = amount;
+  }
+  if (limits.rateLimitReachedType === "rate_limit_reached" && limits.spendControlReached === false &&
+      keys.some(k => windows[k].used === 100) && result.creditUnits !== undefined) result.planExhausted = true;
+  return result;
+}
+
+export function enableCredits(snapshot: Snapshot, ledger: Ledger, now: number) {
+  if (!snapshot.creditUnits) throw Error("No verified purchased balance");
+  const pool = { initial: snapshot.creditUnits, started: snapshot.checked, charged: 0, ...ledger.pool, enabled: true };
+  const check = evaluate(snapshot, { ...structuredClone(ledger), pool }, now);
+  if (check.reason && !isBudgetHold(check.reason)) throw Error(check.reason);
+  ledger.pool = pool;
+}
+
+export function isBudgetHold(reason: string) {
+  return ["Five-hour budget exhausted", "Weekly budget exhausted", "Purchased credit budget exhausted"].includes(reason);
+}
+
+function creditStatus(snapshot: Snapshot, ledger: Ledger) {
+  const pool = ledger.pool;
+  if (!pool) return;
+  const share = (pct: number) => Math.floor(pool.initial * pct / 100);
+  const cap = share(policy.genealogy - policy.margin);
+  const pending = ledger.active?.reserved ?? 0;
+  const balance = snapshot.creditUnits;
+  const room = Math.max(0, Math.min(cap - pool.charged, (balance ?? 0) - (pool.initial - cap)) - pending);
+  return {
+    enabled: pool.enabled, fallback: pool.enabled && !!snapshot.planExhausted,
+    balance: balance === undefined ? null : balance / units, initial: pool.initial / units,
+    genealogy: share(policy.genealogy) / units, projects: share(policy.projects) / units,
+    reserve: share(policy.reserve) / units, margin: share(policy.margin) / units,
+    charged: pool.charged / units, pending: pending / units,
+    available: pool.enabled ? room / units : 0, perJob: reservation / units,
+  };
 }
 
 // Called inside the same SQLite transaction as admission. Once reporting has
@@ -67,6 +113,7 @@ function review(snapshot: Snapshot, ledger: Ledger) {
 
 // Allowance is measured in percentage points of each window, never raw tokens.
 export function evaluate(snapshot: Snapshot, ledger: Ledger, now: number) {
+  const credits = creditStatus(snapshot, ledger);
   const conflict = keys.some(k => {
     const prior = ledger.balances[k];
     return prior && prior.reset !== snapshot.windows[k].reset && prior.reset > snapshot.checked;
@@ -74,9 +121,9 @@ export function evaluate(snapshot: Snapshot, ledger: Ledger, now: number) {
   let reason = "";
   if (ledger.paused) reason = "Manually paused";
   else if (ledger.active || ledger.geminiClaim) reason = "One job is running or awaiting reconciliation";
-  else if (snapshot.restricted) reason = "Codex reports an account restriction";
+  else if (snapshot.restricted && !credits?.fallback) reason = "Codex reports an account restriction";
   else if (snapshot.checked > now || now - snapshot.checked > policy.maxAgeMs ||
-           snapshot.checked < ledger.settled || keys.some(k => snapshot.windows[k].reset <= now))
+           snapshot.checked < Math.max(ledger.settled, ledger.pool?.started ?? 0) || keys.some(k => snapshot.windows[k].reset <= now))
     reason = "Waiting for fresh limits";
   else if (conflict) reason = "Reset time changed unexpectedly";
   if (!reason) review(snapshot, ledger);
@@ -91,10 +138,11 @@ export function evaluate(snapshot: Snapshot, ledger: Ledger, now: number) {
     const available = Math.max(0, Math.min(allocation - charged, 100 - policy.reserve - effective) - policy.margin);
     return { ...reading, charged, effective, recovery, available: Math.floor(available * 100) / 100 };
   });
-  if (!reason && !windows.fiveHour.available) reason = "Five-hour budget exhausted";
-  if (!reason && !windows.weekly.available) reason = "Weekly budget exhausted";
+  if (!reason && credits?.fallback && !(credits.available >= credits.perJob)) reason = "Purchased credit budget exhausted";
+  if (!reason && !windows.fiveHour.available && !(credits?.fallback && windows.fiveHour.used === 100)) reason = "Five-hour budget exhausted";
+  if (!reason && !windows.weekly.available && !(credits?.fallback && windows.weekly.used === 100)) reason = "Weekly budget exhausted";
   const reviewAt = ledger.settled + policy.reviewDelayMs;
-  return { windows, reason, checked: snapshot.checked, paused: ledger.paused, active: !!(ledger.active || ledger.geminiClaim),
+  return { windows, credits, reason, checked: snapshot.checked, paused: ledger.paused, active: !!(ledger.active || ledger.geminiClaim),
     reviewAt: ledger.settled && snapshot.checked < reviewAt ? reviewAt : undefined };
 }
 
@@ -108,16 +156,20 @@ export function checkEstimate(estimate: Pair<number>) {
 
 export function admit(snapshot: Snapshot, ledger: Ledger, now: number, estimate: Pair<number>, id: string) {
   checkEstimate(estimate);
-  const reason = blockedBy(evaluate(snapshot, ledger, now), estimate);
+  const status = evaluate(snapshot, ledger, now);
+  const reason = blockedBy(status, estimate);
   if (reason) return reason;
+  if (status.credits?.fallback && !id.startsWith("queue:")) return "Purchased credits are limited to queued genealogy work";
   ledger.active = { id, before: snapshot, estimate };
+  if (status.credits?.fallback) ledger.active.reserved = reservation;
   return "";
 }
 
-export function blockedBy({ reason, windows }: Status, estimate: Pair<number>) {
+export function blockedBy({ reason, windows, credits }: Status, estimate: Pair<number>) {
   if (reason) return reason;
-  if (estimate.fiveHour > windows.fiveHour.available) return "Job exceeds the five-hour budget";
-  if (estimate.weekly > windows.weekly.available) return "Job exceeds the weekly budget";
+  if (credits?.fallback && (estimate.fiveHour > 15 || estimate.weekly > 3)) return "Too large for a purchased credit reservation";
+  if (estimate.fiveHour > windows.fiveHour.available && !(credits?.fallback && windows.fiveHour.used === 100)) return "Job exceeds the five-hour budget";
+  if (estimate.weekly > windows.weekly.available && !(credits?.fallback && windows.weekly.used === 100)) return "Job exceeds the weekly budget";
   return "";
 }
 
@@ -125,6 +177,8 @@ export function blockedBy({ reason, windows }: Status, estimate: Pair<number>) {
 export function settle(ledger: Ledger, id: string, after: Snapshot) {
   const job = ledger.active;
   if (!job || job.id !== id || after.checked < job.before.checked) throw Error("No matching job");
+  if (job.reserved && (!ledger.pool || job.before.creditUnits === undefined || after.creditUnits === undefined))
+    throw Error("A verified closing credit balance is required");
   const charges = { fiveHour: 0, weekly: 0 };
   ledger.balances = pair(key => {
     const start = job.before.windows[key];
@@ -134,7 +188,7 @@ export function settle(ledger: Ledger, id: string, after: Snapshot) {
     if (crossed && start.reset > after.checked) throw Error("Unexpected reset change");
     const prior = old?.reset === end.reset ? old : undefined;
     const base = crossed ? 0 : start.used;
-    const cost = Math.max(job.estimate[key], end.used - base);
+    const cost = Math.max(job.reserved ? 0 : job.estimate[key], end.used - base);
     charges[key] = cost;
     return {
       reset: end.reset,
@@ -144,6 +198,10 @@ export function settle(ledger: Ledger, id: string, after: Snapshot) {
       peak: Math.max(prior?.peak ?? 0, base, end.used),
     };
   });
+  if (ledger.pool && job.before.creditUnits !== undefined && after.creditUnits !== undefined) {
+    // Include any unexpected spill from an included job. Never refund a flat or delayed reading.
+    ledger.pool.charged += Math.max(job.reserved ?? 0, job.before.creditUnits - after.creditUnits);
+  }
   ledger.settled = after.checked;
   ledger.active = null;
   return charges;

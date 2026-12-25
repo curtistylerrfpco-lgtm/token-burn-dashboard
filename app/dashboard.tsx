@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Allowance from "./allowance";
 
 import type { BurnRow } from "../lib/burn-data";
-import { mergeWorkerDays, sourceColumns, sumSource } from "../lib/burn-data";
+import { mergeWorkerDays, openClawSplit, sourceColumns, sumSource } from "../lib/burn-data";
+import WeeklyTrend from "./weekly-trend";
 import { getWindowRows, type WindowKey, windows } from "../lib/date-windows";
 import {
   fermiScale,
@@ -15,10 +16,40 @@ import {
   weeklyTotals,
 } from "../lib/token-math";
 
-export default function TokenBurnDashboard({ rows, updated, monitor, daily }: {
+export default function TokenBurnDashboard({ rows: initialRows, updated: initialDate, monitor, daily }: {
   rows: BurnRow[]; updated: string; monitor?: React.ReactNode; daily?:Record<string,number>;
 }) {
   const [windowKey, setWindowKey] = useState<WindowKey>("180");
+  const [history, setHistory] = useState<{ rows: BurnRow[]; updated: string }>();
+  const [failed, setFailed] = useState(false);
+  const local = !monitor;
+  useEffect(() => {
+    if (!local) return;
+    let disposed = false, busy = false;
+    async function refresh() {
+      if (document.hidden || busy) return;
+      busy = true;
+      try {
+        const response = await fetch("/api/history", { cache:"no-store", headers:{"x-token-burn":"dashboard"},
+          signal:AbortSignal.timeout(50_000) });
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (!disposed) { setHistory(data); setFailed(false); }
+      } catch {
+        if (!disposed) setFailed(true);
+      } finally { busy = false; }
+    }
+    void refresh();
+    const timer = setInterval(refresh, 15 * 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [local]);
+  const rows = history?.rows ?? initialRows;
+  const updated = history ? history.updated.slice(0,16).replace("T"," ") + " ET" : initialDate;
   const [localDays,setLocalDays]=useState<Record<string,number>>({});
   const selectedRows = useMemo(() => getWindowRows(mergeWorkerDays(rows,daily??localDays),windowKey),
     [rows,daily,localDays,windowKey]);
@@ -33,7 +64,7 @@ export default function TokenBurnDashboard({ rows, updated, monitor, daily }: {
     selectedRows.length > 0 ? movingAverage7(selectedRows, selectedRows.length - 1) : 0;
   const drivers = buildDriverRows(selectedRows, total);
   const weekly = weeklyTotals(selectedRows);
-  const path = buildTrendPath(weekly.map((week) => week.total));
+  const split = openClawSplit(selectedRows);
   const sourceTotal = sourceColumns.reduce((sum, source) => sum + sumSource(selectedRows, source.key), 0);
   const tableRows = selectedRows.slice(-30).reverse();
 
@@ -50,7 +81,7 @@ export default function TokenBurnDashboard({ rows, updated, monitor, daily }: {
       {monitor ?? <Allowance onMeter={setLocalDays} />}
       <section className="hero">
         <div>
-          <p className="eyebrow">All sources · Updated {updated}</p>
+          <p className="eyebrow">{failed ? "Refresh failed · Last update" : local && !history ? "Refreshing history · Saved" : "History updated"} {updated}</p>
           <h2>Usage history</h2>
         </div>
         <div className="range" aria-label="Select time range">
@@ -101,20 +132,15 @@ export default function TokenBurnDashboard({ rows, updated, monitor, daily }: {
         <Panel
           label="Weekly trend"
           title="Log-scaled trend"
-          note="A smooth read on whether usage is getting sharper or merely larger."
+          note="Hover, tap or use the arrow keys to see weekly totals."
         >
-          <div className="trend">
-            <svg viewBox="0 0 720 260" role="img" aria-label="Weekly token burn trend line">
-              <path d="M30 40H690M30 120H690M30 200H690" stroke="rgba(240,236,228,0.12)" />
-              <path d={path} fill="none" stroke="var(--accent)" strokeWidth="5" strokeLinecap="round" />
-            </svg>
-          </div>
+          <WeeklyTrend key={windowKey} weeks={weekly} />
         </Panel>
       </section>
 
       <section className="grid">
         <Panel
-          label="Source split"
+          label={"Source split · " + (windowKey === "all" ? "All time" : windowKey + " days")}
           title="Exact beside estimated"
           note="Exact values use recorded token counts. Export estimates use visible text."
         >
@@ -129,13 +155,19 @@ export default function TokenBurnDashboard({ rows, updated, monitor, daily }: {
                   <span className="muted">
                     {source.label} / {share===0 && value>0 ? "<1" : share}%
                   </span>
+                  {source.key==="gemini_openclaw_tokens" && <div className="tokenSplit">
+                    <span>OpenClaw sessions <b>{split.sessions.toLocaleString("en-US")}</b></span>
+                    <span>Genealogy worker <b>{split.worker.toLocaleString("en-US")}</b></span>
+                  </div>}
                 </div>
               );
             })}
           </div>
-          <p className="footerNote">
-            History refreshed {updated}. OpenClaw includes session logs and metered calls{meterDate ? " through " + meterDate : ""}.
-            Codex totals use the last update date of each thread.
+          <p className="footerNote sourceNote">
+            {failed ? "Refresh failed. Showing history from " : local && !history ? "Refreshing saved history from " : "History refreshed "}{updated}.
+            {local && " Updates every 15 minutes while visible."}
+            {meterDate && <> Latest worker usage recorded {meterDate}.</>}
+            {" "}Codex totals use each thread’s last update date.
           </p>
         </Panel>
 
@@ -286,23 +318,4 @@ function buildDriverRows(selectedRows: BurnRow[], total: number) {
   }))
     .sort((a, b) => b.value - a.value)
     .slice(0, 6);
-}
-
-function buildTrendPath(values: number[]) {
-  if (values.length === 0) return "";
-
-  const width = 660;
-  const height = 190;
-  const left = 30;
-  const top = 35;
-  const max = Math.max(...values, 1);
-
-  const points = values.map((value, index) => {
-    const x = left + (values.length === 1 ? width / 2 : (index / (values.length - 1)) * width);
-    const normalized = Math.log10(value + 1) / Math.log10(max + 1);
-    const y = top + height - normalized * height;
-    return `${x.toFixed(1)} ${y.toFixed(1)}`;
-  });
-
-  return `M${points.join(" L")}`;
 }

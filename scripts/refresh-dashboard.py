@@ -6,6 +6,7 @@ import math
 import os
 import re
 import sqlite3
+import sys
 import zipfile
 from collections import Counter, defaultdict
 from html.parser import HTMLParser
@@ -98,7 +99,6 @@ def main() -> None:
             }
         )
 
-    DATA_PATH.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
     status = {
         "refreshed_at": dt.datetime.now(TIMEZONE).isoformat(timespec="seconds"),
         "timezone": "America/New_York",
@@ -118,6 +118,11 @@ def main() -> None:
             "chatgpt_est": sum(chatgpt.values()),
         },
     }
+    if "--local-json" in sys.argv:
+        # Only aggregated daily totals leave this process. No working tree writes.
+        print(json.dumps({"rows": rows, "updated": status["refreshed_at"]}))
+        return
+    DATA_PATH.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
     STATUS_PATH.write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(status, indent=2))
 
@@ -133,7 +138,7 @@ def load_codex() -> tuple[Counter[str], dict[str, Counter[str]], dict[str, Any]]
 
     totals: Counter[str] = Counter()
     driver_scores: dict[str, Counter[str]] = defaultdict(Counter)
-    connection = sqlite3.connect(database)
+    connection = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)
     try:
         records = connection.execute(
             """
@@ -157,6 +162,18 @@ def load_codex() -> tuple[Counter[str], dict[str, Counter[str]], dict[str, Any]]
         "database": database.name,
         "date_allocation": "thread last-updated day",
     }
+
+
+def family_database() -> Path:
+    profile = HOME / ".token-burn-dashboard"
+    try:
+        root = Path((profile / "storage-root.txt").read_text(encoding="utf-8-sig").strip())
+    except FileNotFoundError:
+        return profile / "genealogy.sqlite"
+    database = root / "Dashboard" / "genealogy.sqlite"
+    if not root.is_absolute() or not database.is_file() or not database.stat().st_size:
+        raise RuntimeError("Configured genealogy database unavailable")
+    return database
 
 
 def load_openclaw() -> tuple[Counter[str], dict[str, Any]]:
@@ -187,7 +204,7 @@ def load_openclaw() -> tuple[Counter[str], dict[str, Any]]:
 
     # Raw SDK calls have no OpenClaw session transcript. Read usage columns only.
     worker_daily: Counter[str] = Counter()
-    private_db = HOME / ".token-burn-dashboard" / "genealogy.sqlite"
+    private_db = family_database()
     if private_db.is_file():
         connection = sqlite3.connect(private_db.as_uri() + "?mode=ro", uri=True)
         try:

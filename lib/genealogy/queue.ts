@@ -54,7 +54,15 @@ export function finishTask(id: string, after: Snapshot, folder?: string) {
         VALUES(?,?,?,?,'Interrupted before a result was saved. Review before retrying.','Failed',?)`)
         .run(task.person, task.id, task.question, id, Date.now());
     }
+    const prior = ledger.pool?.charged ?? 0;
     const cost = settle(ledger, id, after);
+    if (ledger.pool && ledger.pool.charged > prior) {
+      db.exec(`CREATE TABLE IF NOT EXISTS main.credit_usage (
+        claim TEXT PRIMARY KEY, started INTEGER, ended INTEGER,
+        opening INTEGER, closing INTEGER, reserved INTEGER, charged INTEGER)`);
+      db.prepare("INSERT INTO main.credit_usage VALUES(?,?,?,?,?,?,?)").run(id, job.before.checked,
+        after.checked, job.before.creditUnits!, after.creditUnits!, job.reserved ?? 0, ledger.pool.charged - prior);
+    }
     db.prepare("UPDATE family.journal SET fiveHour=?,weekly=? WHERE claim=?")
       .run(cost.fiveHour, cost.weekly, id);
     db.prepare("UPDATE family.tasks SET state=?,claim=NULL WHERE claim=?")

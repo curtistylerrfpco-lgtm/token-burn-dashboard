@@ -127,6 +127,22 @@ h1 {
 .actions button:disabled { opacity: .55; cursor: wait; }
 .limits { display: grid; grid-template-columns: repeat(2, 1fr) 1.13fr; }
 .workerMonitor { border-top: 1px solid var(--line); }
+.creditStrip { border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.creditSummary, .creditBreakdown { display: grid; align-items: center; gap: 16px 32px; }
+.creditSummary { grid-template-columns: 1fr 1fr 1.13fr; }
+.creditSummary span, .creditStrip p { display: block; color: var(--muted); font-size: 13px; }
+.creditSummary strong { display: block; color: var(--ink); font-size: 26px; line-height: 1.25; }
+.creditSummary > div:last-child strong { color: var(--accent); }
+.creditStrip summary { width: fit-content; padding: 6px 0; color: var(--accent); cursor: pointer; }
+.creditStrip details { margin-top: 5px; }
+.creditBreakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px 0; }
+.creditBreakdown .budgetLine { gap: 12px; flex-wrap: wrap; }
+@media (max-width: 680px) {
+  .creditSummary { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+  .creditSummary > div:first-child { grid-column: 1 / -1; }
+  .creditSummary strong { font-size: 22px; overflow-wrap: anywhere; }
+  .creditBreakdown { grid-template-columns: 1fr; }
+}
 .workerMonitor .budgetLine { flex-wrap: wrap; column-gap: 8px; }
 .workerMonitor .budgetLine b { white-space: nowrap; }
 .workerState { display: block; color: var(--accent); margin: 8px 0; }
@@ -296,6 +312,58 @@ h1 {
   width: 100%;
   height: auto;
   display: block;
+}
+
+.trendPlot {
+  position: relative;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.trendPlot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.trendTip {
+  position: absolute;
+  pointer-events: none;
+  width: min(192px, 100%);
+  padding: 8px 10px;
+  border: 1px solid #45535b;
+  border-radius: 7px;
+  background: var(--bg);
+  box-shadow: 0 3px 12px #0004;
+  color: var(--soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trendTip strong {
+  display: block;
+  color: var(--ink);
+  margin-top: 2px;
+  font-size: 15px;
+}
+
+.tokenSplit {
+  color: var(--soft);
+  font-size: 13px;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tokenSplit span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.footerNote.sourceNote {
+  padding: 0 16px 16px;
+  margin-top: 0;
+  font-size: 13px;
 }
 
 .sourceGrid {

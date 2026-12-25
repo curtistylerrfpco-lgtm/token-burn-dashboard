@@ -7,6 +7,7 @@ import { isStale, type Snapshot } from "../lib/monitor/snapshot";
 import type { historyData } from "../lib/monitor/history";
 import { keys, policy } from "../lib/budget/policy";
 import Dashboard from "./dashboard";
+import PurchasedCredits from "./purchased-credits";
 
 const format = (time: number) => new Date(time).toLocaleString(undefined, {
   month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
@@ -221,6 +222,7 @@ export default function Remote({ updated }: { updated: string }) {
         <p>{policy.genealogy}% genealogy · {policy.projects}% other projects · {policy.reserve}% reserve</p>
       </div>
     </div>}
+    {data && <PurchasedCredits credits={data.credits} stale={stale} />}
     {worker && <section aria-label="OpenClaw activity" className="workerMonitor">
       <div className="limits">
         <div className="limit">
