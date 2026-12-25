@@ -2,28 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keys, policy, type Status } from "../lib/budget/policy";
+import type { Snapshot } from "../lib/monitor/snapshot";
+import MonitorCards from "./monitor-cards";
 import Genealogy from "./genealogy";
 
 const headers = { "x-token-burn": "dashboard" };
-const date = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York", month: "short", day: "numeric",
-  hour: "numeric", minute: "2-digit", timeZoneName: "short",
-});
-
-function countdown(ms: number) {
-  const minutes = Math.ceil(ms / 60_000);
-  const days = Math.floor(minutes / 1440);
-  const hours = Math.floor(minutes / 60) % 24;
-  if (minutes <= 0) return "Checking reset";
-  return [days && days + "d", hours && hours + "h", minutes % 60 + "m"].filter(Boolean).join(" ");
-}
-
-function points(value: number) {
-  return Number(value.toFixed(2)) + "%";
-}
 
 export default function Allowance({onMeter}:{onMeter:(daily:Record<string,number>)=>void}) {
   const [data, setData] = useState<Status>();
+  const [monitor, setMonitor] = useState<Snapshot>();
   const [error, setError] = useState("");
   const [now, setNow] = useState(0);
   const [local, setLocal] = useState(false);
@@ -43,10 +30,11 @@ export default function Allowance({onMeter}:{onMeter:(daily:Record<string,number
       if (response.status === 404) { setLocal(false); return; }
       if (!response.ok) throw Error();
       const reading=await response.json();
-      setData(reading);
+      setMonitor(reading.monitor);
+      setData(reading.windows ? reading : undefined);
       if (reading.daily) onMeter(reading.daily);
       setNow(Date.now());
-      setError("");
+      setError(reading.windows ? "" : "Codex limits unavailable. New Codex jobs require a fresh reading.");
     } catch {
       setData(undefined);
       setError(action ? "Control state unconfirmed. Refresh to check." :
@@ -86,15 +74,15 @@ export default function Allowance({onMeter}:{onMeter:(daily:Record<string,number
   const recovery = status && keys.some(k => status.windows[k].recovery);
   const credits = status?.credits;
   const state = !status ? "Checking" : status.paused ? "Paused" : status.active ? "Occupied" :
-    status.reason ? "On hold" : credits?.fallback ? "Credits" : recovery ? "Recovery" : "Ready";
+    status.reason || monitor?.worker?.waiting ? "On hold" : credits?.fallback ? "Credits" : recovery ? "Recovery" : "Ready";
 
   return (
     <>
     <section className="panel allowance" aria-label="Live Codex allowance">
       <div className="controlHeader">
         <div>
-          <p className="label">Codex Plus · Local only</p>
-          <h2>Live allowance</h2>
+          <p className="label">Local monitor · Codex Plus</p>
+          <h2 role="status">Controller · {state}</h2>
         </div>
         <div className="actions">
           <button onClick={() => refresh()} disabled={busy} aria-label="Refresh allowance">
@@ -107,55 +95,12 @@ export default function Allowance({onMeter}:{onMeter:(daily:Record<string,number
           </button>
         </div>
       </div>
-      {status ? <div className="limits">
-        {keys.map(key => {
-          const w = status.windows[key];
-          return <div className="limit" key={key}>
-            <div className="limitTitle">
-              <h3>{key === "fiveHour" ? "Five-hour" : "Weekly"}</h3>
-              <span>{points(w.used)} used</span>
-            </div>
-            <div className="remaining"><strong>{points(100 - w.used)}</strong> left on account</div>
-            <div className="meter" aria-hidden="true"><i style={{ width: points(100 - w.used) }}/></div>
-            <div className="reset">Resets in {countdown(w.reset - now)} <span>{date.format(w.reset)}</span></div>
-            <div className="budgetLine">Genealogy estimate <b>{Number(w.charged.toFixed(2))} pts</b></div>
-            <div className="budgetLine">{w.recovery ? "Genealogy with recovery" : "Genealogy remaining"} <b>{Number(w.available.toFixed(2))} pts</b></div>
-          </div>;
-        })}
-        <div className="limit allocation">
-          <div className="limitTitle">
-            <h3>Genealogy budget</h3>
-            <span role="status" className={"pill " + (status.reason ? "estimated" : "exact")}>{state}</span>
-          </div>
-          <div className="split" aria-hidden="true">
-            <i style={{width: policy.genealogy + "%"}}/><i style={{width: policy.projects + "%"}}/><i/>
-          </div>
-          <div className="shares">
-            <span><b>{policy.genealogy}%</b>Genealogy</span>
-            <span><b>{policy.projects}%</b>Other projects</span>
-            <span><b>{policy.reserve}%</b>Reserve</span>
-          </div>
-          <p>{status.reason || (credits?.fallback ? "Purchased credits cover exhausted windows. Other limits still apply." :
-            recovery ? "Unused project capacity is available only in windows resetting within 30 minutes." :
-            "Jobs must fit both windows. After five minutes, fresh readings can reduce estimates. Unused project points open in the last 30 minutes.")}</p>
-        </div>
-      </div> : <p className="limit" role="status">{error || "Checking both allowance windows…"}</p>}
-      {credits && <div className="limit">
-        <div className="limitTitle">
-          <h3>Purchased Codex credits</h3>
-          <span>{credits.balance?.toFixed(2) ?? "Unknown"} on account</span>
-        </div>
-        <div className="budgetLine">Available for genealogy <b>{credits.available.toFixed(2)} credits</b></div>
-        <div className="budgetLine">Estimated use · In progress <b>{credits.charged.toFixed(2)} · {credits.pending.toFixed(2)}</b></div>
-        <div className="shares">
-          <span><b>{credits.genealogy.toFixed(2)}</b>Genealogy</span>
-          <span><b>{credits.projects.toFixed(2)}</b>Other projects</span>
-          <span><b>{credits.reserve.toFixed(2)}</b>Reserve</span>
-        </div>
-        <p className="reset">{credits.enabled ? `Includes a ${credits.margin.toFixed(2)} credit safety margin. Each paid job reserves ${credits.perJob} credits.` : "Credit use disabled."} No automatic purchases.</p>
-      </div>}
+      {error && <p className="limit" role="alert">{error}</p>}
+      {monitor ? <MonitorCards data={monitor} stale={!!error || now - monitor.synced > policy.maxAgeMs || (!!data && !fresh)} now={now} /> :
+        !error && <p className="limit" role="status">Checking allowance and worker usage…</p>}
       <div className="controlFoot">
-        <span>Includes a {policy.margin}-point safety margin. Pausing lets the current job finish.</span>
+        <span>{status?.reason || (recovery ? "Unused project points open in the last 30 minutes." :
+          "Includes a " + policy.margin + "-point safety margin. Pausing lets the current job finish.")}</span>
         {status && <span>Checked {new Date(status.checked).toLocaleTimeString()} · Updates every 30s</span>}
       </div>
     </section>

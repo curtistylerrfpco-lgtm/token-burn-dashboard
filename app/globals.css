@@ -145,6 +145,11 @@ h1 {
 }
 .workerMonitor .budgetLine { flex-wrap: wrap; column-gap: 8px; }
 .workerMonitor .budgetLine b { white-space: nowrap; }
+.workerMonitor { font-variant-numeric: tabular-nums; }
+.workerNumber { margin: 8px 0; }
+.workerNumber strong { font-size: 26px; line-height: 1.25; color: var(--accent); }
+.workerMonitor .workerNote { margin: 12px 0 0; color: var(--soft); font-size: 13px; line-height: 1.45; }
+.workerMonitor .meter { margin: 10px 0; }
 .workerState { display: block; color: var(--accent); margin: 8px 0; }
 .limit { padding: 20px 22px; font-size: 14px; color: var(--soft); }
 .limit + .limit { border-left: 1px solid var(--line); }

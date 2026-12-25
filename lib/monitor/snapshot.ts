@@ -39,7 +39,7 @@ export function snapshot(status: Status | null, counts: Counts, paused: boolean,
       daily:Object.fromEntries(Object.entries(worker.daily).filter(([d,v])=>/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isSafeInteger(v))),
       searches:worker.searches, completed:worker.completed, failed:worker.failed,
       pending:worker.pending, drafts:worker.drafts, tokens:worker.tokens,
-      micros:worker.micros, limit:worker.limit, waiting:worker.waiting,
+      micros:worker.micros, limit:worker.limit, reservation:worker.reservation, waiting:worker.waiting,
     },
     windows: valid ? { fiveHour: window(status.windows.fiveHour), weekly: window(status.windows.weekly) } : null,
     counts: {

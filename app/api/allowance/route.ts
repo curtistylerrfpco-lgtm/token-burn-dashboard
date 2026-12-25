@@ -1,8 +1,7 @@
 import { readLimits } from "../../../lib/budget/codex";
-import { evaluate, type Snapshot } from "../../../lib/budget/policy";
+import type { Snapshot } from "../../../lib/budget/policy";
 import { transact } from "../../../lib/budget/store";
-import { family } from "../../../lib/genealogy/database";
-import { workerDays } from "../../../lib/monitor/worker";
+import { readMonitor, readSchedule } from "../../../lib/monitor/read";
 import { allowed, headers, hidden, unavailable } from "../../../lib/local-access";
 
 export const runtime = "nodejs";
@@ -14,15 +13,16 @@ let pending: Promise<Snapshot> | undefined;
 export async function GET(request: Request) {
   if (!allowed(request)) return hidden();
   try {
+    const schedule = readSchedule();
     const now = Date.now();
     if (!cached || now - cached.checked >= 10_000 || cached.checked > now ||
         Object.values(cached.windows).some(w => w.reset <= now)) {
       pending ??= readLimits().finally(() => { pending = undefined; });
-      cached = await pending;
+      cached = await pending.catch(() => undefined);
     }
-    const snapshot = cached;
-    const status = family((db,ledger) => ({...evaluate(snapshot, ledger, Date.now()),daily:workerDays(db,Date.now())}));
-    return Response.json(status, { headers });
+    // Gemini figures come from SQLite even when Codex cannot supply fresh limits.
+    const {status, monitor} = readMonitor(cached ?? null, await schedule);
+    return Response.json({ ...status, monitor, daily: monitor.worker?.daily }, { headers });
   } catch {
     cached = undefined;
     return unavailable();

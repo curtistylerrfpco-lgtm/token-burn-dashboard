@@ -57,6 +57,6 @@ export function workerStats(db:DatabaseSync, ledger:Ledger, status:Status|null, 
     .all().some(t => !blockedBy(status, { fiveHour:Number(t.fiveHour), weekly:Number(t.weekly) }));
   return { state, last, next:schedule?.next??0, daily:workerDays(db,now), searches:searches.pending, completed:searches.done,
     failed:searches.failed, pending:jobs.pending, drafts:jobs.drafts, tokens:jobs.tokens, micros:jobs.micros,
-    limit:monthlyLimit, waiting:!!status && !status.reason && !fits &&
+    limit:monthlyLimit, reservation, waiting:!!status && !status.reason && !fits &&
       !!db.prepare("SELECT 1 FROM family.tasks WHERE state='queued' LIMIT 1").get() };
 }

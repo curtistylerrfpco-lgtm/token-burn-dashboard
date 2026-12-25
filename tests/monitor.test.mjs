@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { snapshot, isStale } from "../lib/monitor/snapshot.ts";
 import { allowed, isLocalHost } from "../lib/local-access.ts";
 import { workerStats } from "../lib/monitor/worker.ts";
+import { readMonitor } from "../lib/monitor/read.ts";
+import { monthlyLimit, reservation } from "../lib/genealogy/gemini.ts";
 import { mergeWorkerDays, normalizeRows, openClawSplit } from "../lib/burn-data.ts";
 import { getWindowRows } from "../lib/date-windows.ts";
 import { weeklyTotals } from "../lib/token-math.ts";
@@ -15,6 +17,34 @@ const now = Date.now();
 const counts = { people: 1, records: 2, queued: 3, held: 1, running: 0, completed: 0, failed: 0 };
 const w = { used: 8, charged: 1, reset: now+600000, available: 59, recovery: false };
 const status = { checked: now, windows: { fiveHour: w, weekly: w }, reason: "" };
+
+test("both dashboards retain Gemini totals without a Codex reading and never expose task details", t => {
+  const folder=mkdtempSync(join(tmpdir(),"monitor-gemini-"));
+  t.after(()=>rmSync(folder,{recursive:true,force:true}));
+  const schedule={next:now+600000,last:now-1000,failed:false,running:false,disabled:false};
+  family(db=>{
+    change(db,{action:"person",name:"Private Name"});
+    change(db,{action:"task",question:"Private lookup",person:1,priority:"Normal",fiveHour:15,weekly:3});
+    change(db,{action:"geminiSwitch",enabled:true});
+    for(const year of [1870,1880]) change(db,{action:"excerpt",task:1,confirmed:true,
+      source:"https://example.org/private"+year,excerpt:"Private entry from the census in "+year});
+    db.prepare("UPDATE family.extractions SET state='review',input=1200,output=34,started=?,month=?,micros=? WHERE id=1")
+      .run(now,new Date(now).toISOString().slice(0,7),monthlyLimit - reservation/2);
+  },folder);
+  const missing=readMonitor(null,schedule,folder);
+  assert.equal(missing.status,null);
+  assert.equal(missing.monitor.windows,null);
+  assert.equal(missing.monitor.worker.tokens,1234);
+  assert.equal(missing.monitor.worker.micros,monthlyLimit - reservation/2);
+  assert.equal(missing.monitor.worker.pending,1);
+  const live=readMonitor({...status,restricted:false},schedule,folder).monitor;
+  assert.equal(live.worker.state,"Monthly limit");
+  assert.equal(live.worker.tokens,1234);
+  assert.equal(live.worker.limit-live.worker.micros,reservation/2);
+  assert.equal(live.worker.reservation,reservation);
+  assert.equal(live.counts.queued,1);
+  assert.doesNotMatch(JSON.stringify(live),/private|https:/i);
+});
 
 test("live exact tokens include session counts once, survive refresh and do not round",()=>{
   const history=normalizeRows([{date:"2026-12-19",driver:"test",gemini_openclaw_tokens:412,
