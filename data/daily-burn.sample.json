@@ -272,12 +272,12 @@
   {
     "date": "2026-03-31",
     "codex_tokens": 0,
-    "gemini_openclaw_tokens": 254992,
+    "gemini_openclaw_tokens": 0,
     "gemini_export_est": 47676,
     "chatgpt_est": 1398,
-    "total": 304066,
+    "total": 49074,
     "driver": "shipping",
-    "evidence": "Gemini/Open Claw exact, Gemini export estimated, ChatGPT estimated; scrubbed shipping day"
+    "evidence": "Gemini export estimated, ChatGPT estimated; scrubbed shipping day"
   },
   {
     "date": "2026-04-01",
@@ -648,16 +648,6 @@
     "total": 65,
     "driver": "shipping",
     "evidence": "ChatGPT estimated; scrubbed shipping day"
-  },
-  {
-    "date": "2026-05-20",
-    "codex_tokens": 0,
-    "gemini_openclaw_tokens": 115733,
-    "gemini_export_est": 0,
-    "chatgpt_est": 0,
-    "total": 115733,
-    "driver": "shipping",
-    "evidence": "Gemini/Open Claw exact; scrubbed shipping day"
   },
   {
     "date": "2026-05-23",
@@ -1745,12 +1735,23 @@
   },
   {
     "date": "2026-12-28",
-    "codex_tokens": 352925227,
-    "gemini_openclaw_tokens": 9857,
-    "gemini_worker_tokens": 9857,
+    "codex_tokens": 0,
+    "gemini_openclaw_tokens": 13392,
+    "gemini_worker_tokens": 13392,
     "gemini_export_est": 0,
     "chatgpt_est": 0,
-    "total": 352935084,
+    "total": 13392,
+    "driver": "shipping",
+    "evidence": "Gemini/Open Claw exact; scrubbed shipping day"
+  },
+  {
+    "date": "2026-12-29",
+    "codex_tokens": 473148548,
+    "gemini_openclaw_tokens": 97772,
+    "gemini_worker_tokens": 97772,
+    "gemini_export_est": 0,
+    "chatgpt_est": 0,
+    "total": 473246320,
     "driver": "shipping",
     "evidence": "Codex exact, Gemini/Open Claw exact; scrubbed shipping day"
   }
