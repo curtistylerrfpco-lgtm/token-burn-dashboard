@@ -1,21 +1,21 @@
 {
-  "refreshed_at": "2026-12-31T23:03:33-05:00",
+  "refreshed_at": "2027-01-01T23:00:20-05:00",
   "timezone": "America/New_York",
   "sources": {
     "codex": {
       "fidelity": "exact",
       "status": "loaded",
-      "records": 136,
+      "records": 142,
       "database": "state_5.sqlite",
       "date_allocation": "thread last-updated day"
     },
     "gemini_openclaw": {
       "fidelity": "exact",
       "status": "loaded",
-      "records": 431,
+      "records": 447,
       "models": {
-        "gemini-3.5-flash-lite": 40736,
-        "gemini-4-neon": 394849
+        "gemini-3.5-flash-lite": 42708,
+        "gemini-4-neon": 408666
       }
     },
     "gemini_export": {
@@ -34,12 +34,12 @@
       "method": "message text characters / 4"
     }
   },
-  "rows": 177,
+  "rows": 178,
   "first_date": "2025-01-26",
-  "last_date": "2026-12-31",
+  "last_date": "2027-01-01",
   "totals": {
-    "codex_tokens": 704008975,
-    "gemini_openclaw_tokens": 435585,
+    "codex_tokens": 727092466,
+    "gemini_openclaw_tokens": 451374,
     "gemini_export_est": 410854,
     "chatgpt_est": 620325
   }
